@@ -18,10 +18,10 @@ async function overview(){
     field('assignee','Assignee',{choices:peopleOptions(data.people),value:selected.assignee})),values=>queryGo('/overview',values),'Apply filters');
   const urgent=[...data.inactive.map(row=>[row,row.name+' is inactive']),...data.hot.map(row=>[row,'Hot lead due '+date(row.next_due)]),
     ...data.overdueForReview.map(row=>[row,'Overdue for reassignment review'])];
-  const needs=`<div class="actions">${link('Approvals','/approvals')}${link('Follow-up queue','/queue')}</div>`+
+  const needs=`<div class="actions">${link('Pending reviews ('+data.tasks+')','/approvals')+link('Unassigned leads','/leads?quick=unassigned')+link('Overdue follow-ups','/queue?view=Overdue')}${link('Follow-up queue','/queue')}</div>`+
     (urgent.length?`<ul class="list">${urgent.map(([row,reason])=>`<li>${leadLink({...row,id:row.lead??row.id})} · ${esc(reason)}</li>`).join('')}</ul>`:'');
   return heading('Overview','Lead operations and sales performance',link('Team targets','/targets')+link('Add lead','/add','primary'))+stack(
-    panel('Needs action',needs),details('Reporting period',filters),
+    panel('Needs action',needs),panel('Team progress',table(['Intern','Qualified / target','Points','Overdue'],data.performance.map(x=>[link(x.name,'/performance?person='+x.id,'quiet'),esc(x.qualified+' / '+x.total),esc(x.points),esc(data.followup.filter(f=>f.assignee===x.id&&f.queue==='Overdue').length)]))),details('Reporting period',filters),
     metrics(['New leads',data.newLeads],['Qualifying leads',data.qualified],['Target progress',sum('total')?sum('qualified')+'/'+sum('total'):'—',pct(sum('qualified'),sum('total'))],
       ['Outreach attempts',data.attempts],['Approved demos',award('demo')],['Approved meetings',award('meeting')],['Verified wins',award('won')],['Pending reviews',data.tasks]),
     details('More performance metrics',metrics(['Follow-ups due',data.followup.filter(x=>['Due Today','Overdue'].includes(x.queue)).length],['Completed follow-ups',data.followup.filter(x=>x.queue==='Completed').length],
@@ -46,7 +46,7 @@ function account(row){
 async function interns(){
   const model=await api('approvals');
   const invite=form(field('email','Company email',{type:'email',required:true,placeholder:'priyavcretix@gmail.com'})+
-    check('exception','Approve an email exception'),async(values,element)=>{
+    field('position','Internship role',{value:'Business Development Intern',required:true})+check('exception','Approve an email exception'),async(values,element)=>{
       tokenForm(element,'/join',await api('invite',{...values,exception:values.exception==='on'}));
     },'Create invite');
   const rows=model.invites.map(x=>[esc(x.email),esc(date(x.expires)),form('',post('revoke-invite',()=>({email:x.email}),'Invite revoked.'),'Revoke')]);
@@ -70,7 +70,7 @@ async function targets(){
   const team=accounts.people.filter(x=>x.status==='active');
   const set=(type,transform=x=>x)=>post('settings',x=>({...transform(x),type}));
   const targetForm=form(fields(field('person','Intern',{choices:peopleOptions(team)}),field('day','Effective date (IST)',{type:'date',value:today(),required:true}),
-    field('amount','Daily target (blank exempts)',{type:'number'}))+check('exact','Apply to this exact date only'),set('target',x=>({...x,exact:x.exact==='on'})),'Save target');
+    field('amount','Daily target (blank exempts)',{type:'number'}))+field('exact','Schedule',{choices:[['','Recurring weekdays'],['on','One day only']]}),set('target',x=>({...x,exact:x.exact==='on'})),'Save target');
   const pointForm=form(fields(field('kind','Event',{choices:['qualified','interested','demo','meeting','won','miss']}),
     field('day','Effective date (IST)',{type:'date',value:today(),required:true}),field('amount','Signed points',{type:'number',required:true})),set('point'),'Save point rule');
   const correction=form(fields(field('type','Correction',{choices:[['waiver','Waive missed target'],['target-correction','Correct closed target']]}),

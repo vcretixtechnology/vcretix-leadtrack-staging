@@ -1,3 +1,4 @@
+import {calendars} from './calendar.js';
 import { views } from './views.js';
 const app = document.querySelector('#app');
 export const base = document.querySelector('meta[name="leadtrack-base"]').content;
@@ -87,6 +88,7 @@ export const post=(route,map=x=>x,message='Saved.')=>async values=>{
 };
 export async function fileData(file){
   if(!file?.size)return undefined;
+  if(file.croppedPhoto)return file.croppedPhoto;
   if(file.size>4*1024*1024)throw new Error('Choose a file under 4 MB.');
   const raw=await new Promise((resolve,reject)=>{
     const reader=new FileReader();
@@ -104,7 +106,7 @@ const authFrame=html=>`<div class="auth"><aside class="auth-brand">${logoBlock()
 function auth(route){
   if(route==='/join'||route==='/recover'){
     const recover=route==='/recover';
-    const data=recover?'':Object.entries(profileFields).map(([key,label])=>field(key,label,{required:['name','email','phone','city','upi','bank','payee'].includes(key),
+    const data=recover?'':('<p>'+esc(params().position||'Business Development Intern')+'</p>')+Object.entries(profileFields).map(([key,label])=>field(key,label,{required:['name','email','phone','city','upi','bank','payee'].includes(key),
       type:key==='email'?'email':key==='phone'?'tel':'text'})).join('')+field('photo','Profile photo',{type:'file',accept:'image/png,image/jpeg,image/webp'});
     return authFrame(`<h1>${recover?'Reset your password':'Create your account'}</h1><p>${recover?'Use at least 10 characters.':'Use your invited company email. An administrator will review your profile.'}</p>` +
       form(fields(data,field('password','Password',standardPassword)),async values=>{
@@ -125,16 +127,37 @@ function auth(route){
       },'Sign in')+'<p class="muted">Forgot your password? Request a secure link from the administrator.</p>');
 }
 const nav={
-  admin:[['Overview','overview'],['All Leads','leads'],['Follow-ups','queue'],['Interns','interns'],['Approvals','approvals'],['Targets & Points','targets'],
+  admin:[['Overview','overview'],['All Leads','leads'],['Demos','demos'],['Sales & products','sales'],['Follow-ups','queue'],['Interns','interns'],['Approvals','approvals'],['Targets & Points','targets'],
     ['Reports','reports'],['Import & Export','transfer'],['Settings','settings']],
-  intern:[['Today','today'],['My Leads','leads'],['Follow-ups','queue'],['Points & targets','performance'],['Leaderboard','leaderboard'],['My Profile','profile']]
+  intern:[['Today','today'],['My Leads','leads'],['Follow-ups','queue'],['Points & targets','performance'],['Leaderboard','leaderboard'],['My Profile','profile'],['Settings','account']]
 };
 const menuIcon='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
 function shell(route,html){
   const section=route.split('/')[1];
   return `<div class="layout"><aside class="sidebar" id="navigation">${logoBlock()}<nav aria-label="LeadTrack">${nav[user.role].map(([label,key])=>
     `<a data-route href="${appUrl('/'+key)}"${section===key?' aria-current="page"':''}>${esc(label)}</a>`).join('')}</nav><div class="workspace-badge"><span class="avatar">${esc(user.name.split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase())}</span><div><strong>${esc(user.name)}</strong><small>${user.role==='admin'?'Administrator':'Intern'}</small></div></div></aside>`+
-    `<div><header class="topbar"><p>${esc(nav[user.role].find(([,key])=>key===section)?.[0]??'LeadTrack')}</p><div class="actions"><button class="button small quiet nav-toggle" type="button" data-menu aria-controls="navigation" aria-expanded="false">${menuIcon} Menu</button><button class="button small quiet" type="button" data-logout>Sign out</button></div></header><main class="content" id="main">${html}</main></div></div>`;
+    `<div><header class="topbar"><p>${esc(nav[user.role].find(([,key])=>key===section)?.[0]??'LeadTrack')}</p><div class="actions">${link('Notifications','/notifications','small')}<button class="button small quiet nav-toggle" type="button" data-menu aria-controls="navigation" aria-expanded="false">${menuIcon} Menu</button><button class="button small quiet" type="button" data-logout>Sign out</button></div></header><main class="content" id="main">${html}</main></div></div>`;
+}
+function prepareInputs(){
+  calendars(app);
+  for(const input of app.querySelectorAll?.('input[name=photo]')||[]){
+    const preview=document.createElement('img');preview.className='crop-preview';preview.hidden=true;
+    const zoom=document.createElement('input');zoom.type='range';zoom.min=1;zoom.max=3;zoom.step=.1;zoom.value=1;zoom.hidden=true;zoom.setAttribute('aria-label','Photo zoom');
+    input.after(preview,zoom);
+    let bitmap;
+    const draw=()=>{
+      if(!bitmap)return;
+      const canvas=document.createElement('canvas');canvas.width=canvas.height=384;
+      const side=Math.min(bitmap.width,bitmap.height)/Number(zoom.value);
+      canvas.getContext('2d').drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,384,384);
+      preview.src=canvas.toDataURL('image/jpeg',.9);
+      const file=input.files[0];
+      if(file)file.croppedPhoto={name:'profile.jpg',mime:'image/jpeg',data:preview.src.split(',')[1]};
+    };
+    input.onchange=async()=>{bitmap?.close();bitmap=null;preview.hidden=zoom.hidden=true;const file=input.files[0];if(!file)return;
+      try{const image=await createImageBitmap(file);if(input.files[0]!==file){image.close();return;}bitmap=image;preview.hidden=zoom.hidden=false;draw();}catch{notify('Photo preview unavailable.');}};
+    zoom.oninput=draw;
+  }
 }
 function prepareLeadActions(){
   const panel=app.querySelector?.('.lead-actions');
@@ -156,6 +179,7 @@ function prepareLeadActions(){
     item.replaceWith(dialog);
     button.onclick=()=>dialog.showModal();
     choices.append(button);
+    if(params().action==='outreach' && label==='Record outreach'){history.replaceState(null,'',appUrl('/leads/'+path().split('/').pop()));queueMicrotask(()=>{if(dialog.isConnected)dialog.showModal();});}
   }
   panel.append(choices);
 }
@@ -175,6 +199,7 @@ async function loadPortrait(){
     img.src=portraitUrl;
   }catch{if(img.isConnected)notify('Your photo could not be loaded.');}
 }
+let leadListCache;
 export async function reload(){
   const render=++pageVersion;
   actions.clear();
@@ -186,11 +211,22 @@ export async function reload(){
     history.replaceState(null,'',appUrl(route));
   }
   const screen=route.slice(1).split('/')[0];
-  const allowed=user?.role==='admin'||!['overview','interns','approvals','settings','targets','reports','transfer'].includes(screen);
+  const allowed=user?.role==='admin'||!['demos','sales','overview','interns','approvals','settings','targets','reports','transfer'].includes(screen);
   app.setAttribute('aria-busy','true');
   try{
     const html=publicPage?auth(route):shell(route,allowed&&Object.hasOwn(views,screen)?await views[screen](route):heading('Page unavailable'));
-    if(render===pageVersion){app.innerHTML=html;prepareLeadActions();void loadPortrait();}
+    if(render===pageVersion){app.innerHTML=html;
+      if(!publicPage && route==='/leads'){
+        const root=app.querySelector?.('main');
+        if(root && leadListCache?.url===currentUrl().href)requestAnimationFrame(()=>scrollTo(0,leadListCache.scroll));
+      }
+      if(!publicPage && /^\/leads\/\d+$/.test(route) && leadListCache){
+        const main=app.querySelector('main');
+        const backdrop=document.createElement('div');backdrop.className='leads-backdrop';backdrop.inert=true;backdrop.innerHTML=leadListCache.content;
+        main.before(backdrop);main.classList.add('record-drawer');
+        const back=document.createElement('button');back.type='button';back.className='button small';back.textContent='Back to leads';back.onclick=()=>go(leadListCache.route,true);main.prepend(back);
+      }
+      prepareLeadActions();prepareInputs();void loadPortrait();}
   }catch(error){
     if(render===pageVersion)app.innerHTML=publicPage?authFrame(heading('Connection unavailable',error.message)+'<button class="button" data-retry>Retry</button>'):
       shell(route,heading('Page unavailable',error.message)+'<button class="button" data-retry>Retry</button>');
@@ -199,12 +235,14 @@ export async function reload(){
   }
 }
 export async function go(url,replace=false){
+  if(path()==='/leads' && /^\/leads\/\d+/.test(url))leadListCache={url:currentUrl().href,route:'/leads'+routeSearch(),scroll:scrollY,content:app.querySelector('main').innerHTML};
+  else if(!url.startsWith('/leads'))leadListCache=null;
   history[replace?'replaceState':'pushState'](null,'',appUrl(url));
   await reload();
   const title=document.querySelector('#main h1');
   title?.setAttribute('tabindex','-1');
   title?.focus({preventScroll:true});
-  scrollTo(0,0);
+  if(path()!=='/leads'||leadListCache?.url!==currentUrl().href)scrollTo(0,0);
 }
 export function queryGo(url,values){
   const query=new URLSearchParams(Object.entries(values).filter(([,x])=>typeof x==='string'&&x));
@@ -223,6 +261,7 @@ export async function refreshSession(){
 }
 export function tokenForm(element,endpoint,result){
   const query = new URLSearchParams({token:result.token});
+  if(endpoint==='/join')query.set('position',element.elements.position?.value||'Business Development Intern');
   const target = new URL(appUrl(endpoint+'?'+query),location.origin);
   const block=document.createElement('div');
   block.dataset.token='true';
