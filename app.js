@@ -1,7 +1,8 @@
 import { views } from './views.js';
 const app = document.querySelector('#app');
 export const base = document.querySelector('meta[name="leadtrack-base"]').content;
-const hostedApi = document.querySelector('meta[name="leadtrack-api"]')?.content;
+const apiSetting = document.querySelector('meta[name="leadtrack-api"]')?.content;
+const hostedApi = apiSetting?.startsWith('https://') ? apiSetting : '';
 const sessionKey = 'vcretix-leadtrack-staging-session';
 const authHeaders = () => hostedApi && sessionStorage.getItem(sessionKey)
   ? { Authorization: 'Bearer ' + sessionStorage.getItem(sessionKey) } : {};
@@ -126,7 +127,7 @@ function auth(route){
 const nav={
   admin:[['Overview','overview'],['All Leads','leads'],['Follow-ups','queue'],['Interns','interns'],['Approvals','approvals'],['Targets & Points','targets'],
     ['Reports','reports'],['Import & Export','transfer'],['Settings','settings']],
-  intern:[['Today','today'],['Add Lead','add'],['My Leads','leads'],['My Performance','performance'],['Leaderboard','leaderboard'],['My Profile','profile']]
+  intern:[['Today','today'],['My Leads','leads'],['Follow-ups','queue'],['Points & targets','performance'],['Leaderboard','leaderboard'],['My Profile','profile']]
 };
 const menuIcon='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
 function shell(route,html){

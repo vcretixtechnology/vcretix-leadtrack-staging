@@ -130,3 +130,9 @@ select{padding-right:1.75rem!important}
 
 .brand img.mark-logo{width:88px;height:54px;object-fit:contain;background:#fff;flex:none}
 .auth-brand .brand img.mark-logo{width:132px;height:80px}
+
+.daily-progress{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem}
+.daily-progress h2{font-size:1rem}.daily-progress p,.task-list small{color:#525252}
+.stat-value{font-size:2rem;line-height:1.2;font-variant-numeric:tabular-nums}
+.daily-progress progress{display:block;width:100%;height:.6rem;margin-top:.75rem;accent-color:#181818}
+.task-list{list-style:none;padding:0;margin:0 0 1rem}.task-list li{display:flex;justify-content:space-between;gap:1rem;padding:.8rem 0;border-bottom:1px solid #ddd}.task-list li div{min-width:0;overflow-wrap:anywhere}.task-list li div:last-child{text-align:right}.task-list small{display:block;margin-top:.25rem}

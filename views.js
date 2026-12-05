@@ -23,14 +23,27 @@ function queueTable(rows){
 }
 async function todayView(){
   const model=await api('today');
-  const due=model.items.filter(x=>x.queue==='Due Today');
-  const overdue=model.items.filter(x=>x.queue==='Overdue');
-  const banner=model.holiday?`<p class="banner">${model.weekend?'Weekend holiday':'Company holiday'}${due.length?' · Scheduled follow-ups are due today.':''}</p>`:'';
-  const alerts=model.alerts.map(row=>`<div class="actions">${pill(row.kind,row.kind==='overdue')}${leadLink(row)}<small>${esc(date(row.due_day))}</small><button type="button" class="button small" data-alert="${row.id}">Dismiss</button></div>`).join('');
-  return heading('Today',date(model.day)+' · India Standard Time',link('Add lead','/add','primary'))+
-    stack(banner,metrics(['Qualifying leads',model.target===null?model.qualified:model.qualified+'/'+model.target,model.target===null?'No daily target for this date':pct(model.qualified,model.target)],['Due today',due.length],['Overdue',overdue.length]),
-      alerts?panel('Reminders',alerts):'',panel('Due Today',queueTable(due)),panel('Overdue',queueTable(overdue)),
-      panel('Upcoming',queueTable(model.items.filter(x=>x.queue==='Upcoming').slice(0,8))),panel('Completed',queueTable(model.items.filter(x=>x.queue==='Completed').slice(0,8))));
+  const reportRoute='/performance?from='+model.day+'&to='+model.day;
+  let score;
+  try { score=await api(reportRoute.slice(1)); } catch(error) {
+    if(error.message && !user)throw error;
+  }
+  const target=model.target;
+  const remaining=target===null?null:Math.max(0,target-model.qualified);
+  const targetNote=target===null?(model.holiday?(model.weekend?'Weekend holiday':'Company holiday'):'No target assigned today'):
+    remaining===0?'Daily target met':remaining+' more to reach your target';
+  const waiting=score?.pending.filter(item=>item.status==='pending').length;
+  const progress=target>0?`<progress aria-label="Daily qualifying lead target" max="${Number(target)}" value="${Math.min(model.qualified,target)}"></progress>`:'';
+  const pointCard=panel("Today's points",`<strong class="stat-value">${esc(score?.points??'Unavailable')}</strong><p>${score?(waiting?esc(waiting)+' milestone(s) awaiting review':'Net points for today'):'Open your points history to retry.'}</p>`+link('View points history',reportRoute,'small'));
+  const targetCard=panel("Daily lead target",`<strong class="stat-value">${esc(model.qualified)}${target===null?' qualifying':' / '+esc(target)}</strong>${progress}<p>${esc(targetNote)}</p>`);
+  const tasks=model.items.filter(x=>x.queue==='Overdue'||x.queue==='Due Today');
+  const list=tasks.slice(0,5).map(row=>`<li><div>${leadLink(row)}<small>${esc(row.action)}</small></div><div>${pill(row.queue,row.queue==='Overdue')}<small>${esc(date(row.due_day))} ${esc(row.due_time)}</small></div></li>`).join('');
+  const reminders=model.alerts.map(row=>`<div class="actions">${pill(row.kind)}${leadLink(row)}<button type="button" class="button small" data-alert="${Number(row.id)}">Dismiss</button></div>`).join('');
+  return heading('Today',date(model.day)+' (IST)',link('Add lead','/add','primary'))+stack(
+    '<div class="daily-progress">'+pointCard+targetCard+'</div>',
+    panel('Next follow-ups',list?'<ul class="task-list">'+list+'</ul>'+link('All follow-ups','/queue'):empty('You’re caught up. Open a lead to record outreach.')+link('My leads','/leads')),
+    details('How do I earn credit?', '<p>Complete the lead details and log a call where you spoke, a client reply, or an in-person conversation. The first qualifying conversation counts toward the original lead owner’s target once the lead clears duplicate review.</p><p>Approved milestones appear in your points history. Open a lead to check its verification status.</p>'),
+    reminders?details('Reminders ('+model.alerts.length+')',reminders):'');
 }
 async function queueView(){
   const labels=['Due Today','Overdue','Upcoming','Completed'];
@@ -161,9 +174,9 @@ async function performanceView(){
   const filters=form(fields(field('from','From (IST)',{type:'date',value:values.from??model.days[0]?.day}),
     field('to','Through (IST)',{type:'date',value:values.to??model.days.at(-1)?.day})),x=>queryGo('/performance',{...x,person:values.person}),'Apply dates');
   return heading(values.person?'Intern performance':'My performance','Review targets, qualifications and verification.',link('Leaderboard','/leaderboard'))+stack(
-    panel('Reporting period',filters),metrics(['Target completion',pct(model.qualified,model.total)],['Target-day credits',model.qualified],['Net points',model.points],
+    metrics(['Target completion',pct(model.qualified,model.total)],['Target-day credits',model.qualified],['Net points',model.points],
       ['Missed days',model.days.filter(x=>x.missed&&!x.waiver).length]),
-    panel('Daily targets',table(['Day','Qualifying','Target','Result'],model.days.map(x=>[esc(date(x.day)),esc(x.qualified),esc(x.target??'—'),
+    details('Change reporting dates',filters),panel('Daily targets',table(['Day','Qualifying','Target','Result'],model.days.map(x=>[esc(date(x.day)),esc(x.qualified),esc(x.target??'—'),
       x.target===null?'—':pill(x.waiver?'Waived':x.missed?'Missed':x.qualified>=x.target?'Met':'In progress',x.missed&&!x.waiver)]))),
     panel('Points ledger',table(['Day','Event','Points','Recorded'],model.ledger.map(x=>[esc(date(x.day)),esc(x.kind+(x.reversal?' reversal':'')),esc(x.amount),esc(date(x.created_at))]))),
     panel('Verification',table(['Day','Milestone','Status','Reason'],model.pending.map(x=>[esc(date(x.day)),esc(x.kind),pill(x.status),esc(x.reason)]))),
