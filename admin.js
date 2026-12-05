@@ -1,4 +1,4 @@
-import { routeSearch, downloadApi,api,base,params,esc,leadLink,link,date,today,pct,heading,panel,stack,details,pill,metrics,table,empty,info,fields,field,check,
+import { appUrl, routeSearch, downloadApi,api,base,params,esc,leadLink,link,date,today,pct,heading,panel,stack,details,pill,metrics,table,empty,info,fields,field,check,
   form,post,fileData,notify,queryGo,profileFields,tokenForm,logoBlock} from './app.js';
 import {stages,peopleOptions} from './views.js';
 
@@ -20,17 +20,17 @@ async function overview(){
     ...data.overdueForReview.map(row=>[row,'Overdue for reassignment review'])];
   const needs=`<div class="actions">${link('Approvals','/approvals')}${link('Follow-up queue','/queue')}</div>`+
     (urgent.length?`<ul class="list">${urgent.map(([row,reason])=>`<li>${leadLink({...row,id:row.lead??row.id})} · ${esc(reason)}</li>`).join('')}</ul>`:'');
-  return heading('Overview','Lead operations and sales performance',link('Add lead','/add','primary'))+stack(
-    panel('Reporting period',filters),
+  return heading('Overview','Lead operations and sales performance',link('Team targets','/targets')+link('Add lead','/add','primary'))+stack(
+    panel('Needs action',needs),details('Reporting period',filters),
     metrics(['New leads',data.newLeads],['Qualifying leads',data.qualified],['Target progress',sum('total')?sum('qualified')+'/'+sum('total'):'—',pct(sum('qualified'),sum('total'))],
       ['Outreach attempts',data.attempts],['Approved demos',award('demo')],['Approved meetings',award('meeting')],['Verified wins',award('won')],['Pending reviews',data.tasks]),
-    metrics(['Follow-ups due',data.followup.filter(x=>['Due Today','Overdue'].includes(x.queue)).length],['Completed follow-ups',data.followup.filter(x=>x.queue==='Completed').length],
+    details('More performance metrics',metrics(['Follow-ups due',data.followup.filter(x=>['Due Today','Overdue'].includes(x.queue)).length],['Completed follow-ups',data.followup.filter(x=>x.queue==='Completed').length],
       ['Overdue',data.followup.filter(x=>x.queue==='Overdue').length],['Lead completeness',pct(data.complete,data.leadCount)],['Hot or warm',pct(data.hotWarm,data.leadCount)],
-      ['Qualifying to demo',pct(award('demo'),data.qualified)],['Demo to meeting',pct(award('meeting'),award('demo'))]),
+      ['Qualifying to demo',pct(award('demo'),data.qualified)],['Demo to meeting',pct(award('meeting'),award('demo'))])),
     `<div class="grid">${panel('Pipeline by stage',bars(data.stages,'Pipeline by stage'))}${panel('Daily qualifying leads',bars([...trend].slice(-12).map(([day,count])=>({label:date(day),count})),'Trend'))}${panel('By niche',bars(data.niches,'Leads by niche'))}${panel('By location',bars(data.locations,'Leads by location'))}</div>`,
-    panel('Needs action',needs),panel('Outreach outcomes',table(['Outcome','Attempts'],data.efforts.map(x=>[esc(x.outcome),esc(x.count)]))),
+    panel('Outreach outcomes',table(['Outcome','Attempts'],data.efforts.map(x=>[esc(x.outcome),esc(x.count)]))),
     panel('Intern performance',table(['Intern','Target-day credits','Completion','Net points'],data.performance.map(x=>[
-      `<a data-route href="${base}/performance?person=${x.id}">${esc(x.name)}</a>`,esc(x.qualified+'/'+x.total),esc(pct(x.qualified,x.total)),esc(x.points)]))));
+      `<a data-route href="${appUrl('/performance?person='+x.id)}">${esc(x.name)}</a>`,esc(x.qualified+'/'+x.total),esc(pct(x.qualified,x.total)),esc(x.points)]))));
 }
 function account(row){
   const actions={pending:[['active','Approve'],['rejected','Reject']],active:[['inactive','Deactivate']],inactive:[['active','Reactivate']]};
@@ -66,7 +66,7 @@ async function approvalsView(){
       (x.other?' · '+leadLink({id:x.other,brand:x.related}):'')+decision('branch/'+x.id))));
 }
 async function targets(){
-  const [data,accounts]=await Promise.all([api('settings'),api('approvals')]);
+  const [data,accounts,board]=await Promise.all([api('settings'),api('approvals'),api('target-board')]);
   const team=accounts.people.filter(x=>x.status==='active');
   const set=(type,transform=x=>x)=>post('settings',x=>({...transform(x),type}));
   const targetForm=form(fields(field('person','Intern',{choices:peopleOptions(team)}),field('day','Effective date (IST)',{type:'date',value:today(),required:true}),
@@ -77,9 +77,10 @@ async function targets(){
     field('person','Intern',{required:true,choices:peopleOptions(accounts.people,'Choose an intern')}),field('day','Closed date (IST)',{type:'date',required:true}),
     field('amount','Corrected target (blank exempts)',{type:'number'}),field('reason','Audit reason',{required:true})),post('settings'),'Save correction');
   return heading('Targets & points','Configure weekday sales targets and prospective scoring rules.')+stack(
-    panel('Sales targets',targetForm+table(['Effective date','Intern','Applies','Target'],data.targets.map(x=>[esc(date(x.day)),esc(x.name||'All interns'),esc(x.exact?'Exact day':'Standing'),esc(x.amount??'Exempt')]))),
-    panel('Point rules',pointForm+table(['Event','Effective date','Points'],data.points.map(x=>[esc(x.kind),esc(x.day==='0001-01-01'?'Starting value':date(x.day)),esc(x.amount)]))),
-    panel('Closed-day corrections',correction));
+    panel("Today's targets",'<p class="muted">'+esc(date(board.day))+' · IST'+(board.holiday?' · '+(board.weekend?'Weekend holiday':'Company holiday'):'')+'</p>'+table(['Intern','Daily target','Qualified today','Points today','Weekday target'],board.people.map(x=>[esc(x.name),esc(x.target??(board.holiday && x.exact_day && x.configured_target!=null?x.configured_target+' · holiday goal':board.holiday?'Holiday':'Unassigned')),esc(x.qualified),esc(x.points),esc(x.weekday_target??'Unassigned')]),'No active interns yet.')),
+    details('Set a lead target',targetForm),details('Target rule history',table(['Effective date','Intern','Applies','Target'],data.targets.map(x=>[esc(date(x.day)),esc(x.name||'All interns'),esc(x.exact?'Exact day':'Standing'),esc(x.amount??'Exempt')]))),
+    details('Change point values',pointForm),details('Point rule history',table(['Event','Effective date','Points'],data.points.map(x=>[esc(x.kind),esc(x.day==='0001-01-01'?'Starting value':date(x.day)),esc(x.amount)]))),
+    details('Correct a closed day',correction));
 }
 async function settings(){
   const data=await api('settings');
@@ -100,7 +101,7 @@ async function reports(){
   const chosen=params().day;
   const report=chosen?await api('report/'+encodeURIComponent(chosen)):null;
   const archive=panel('Report archive',table(['Business date','Generated','Status'],records.map(x=>[
-    `<a data-route href="${base}/reports?day=${esc(x.day)}">${esc(date(x.day))}</a>`,esc(date(x.generated_at)),pill(x.amended?'Amended':'Generated')
+    `<a data-route href="${appUrl('/reports?day='+encodeURIComponent(x.day))}">${esc(date(x.day))}</a>`,esc(date(x.generated_at)),pill(x.amended?'Amended':'Generated')
   ]),'Reports appear after the business date closes.'));
   const data=report?.payload;
   const reportTable=data?table(['Assignee','Target','New','Qualified','Attempts','Due','Done','Overdue','Deduction'],data.rows.map(x=>[

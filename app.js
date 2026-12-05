@@ -7,7 +7,7 @@ const sessionKey = 'vcretix-leadtrack-staging-session';
 const authHeaders = () => hostedApi && sessionStorage.getItem(sessionKey)
   ? { Authorization: 'Bearer ' + sessionStorage.getItem(sessionKey) } : {};
 const currentUrl = () => hostedApi ? new URL(location.hash.slice(1) || '/', location.origin) : location;
-const appUrl = route => base + (hostedApi ? '/#' : '') + route;
+export const appUrl = route => base + (hostedApi ? '/#' : '') + route;
 export const routeSearch = () => currentUrl().search;
 export let user;
 let logo, counter = 0, pageVersion = 0, timer;
@@ -136,6 +136,45 @@ function shell(route,html){
     `<a data-route href="${appUrl('/'+key)}"${section===key?' aria-current="page"':''}>${esc(label)}</a>`).join('')}</nav><div class="workspace-badge"><span class="avatar">${esc(user.name.split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase())}</span><div><strong>${esc(user.name)}</strong><small>${user.role==='admin'?'Administrator':'Intern'}</small></div></div></aside>`+
     `<div><header class="topbar"><p>${esc(nav[user.role].find(([,key])=>key===section)?.[0]??'LeadTrack')}</p><div class="actions"><button class="button small quiet nav-toggle" type="button" data-menu aria-controls="navigation" aria-expanded="false">${menuIcon} Menu</button><button class="button small quiet" type="button" data-logout>Sign out</button></div></header><main class="content" id="main">${html}</main></div></div>`;
 }
+function prepareLeadActions(){
+  const panel=app.querySelector?.('.lead-actions');
+  if(!panel)return;
+  const choices=document.createElement('div');
+  choices.className='action-choices';
+  for(const item of panel.querySelectorAll(':scope > details')){
+    const label=item.querySelector('summary').textContent;
+    const button=document.createElement('button');
+    button.className='button';
+    button.type='button';
+    button.textContent=label;
+    const dialog=document.createElement('dialog');
+    dialog.className='action-dialog';
+    dialog.setAttribute('aria-label',label);
+    dialog.innerHTML='<header><h2>'+esc(label)+'</h2><button type="button" class="button small quiet">Close</button></header>';
+    dialog.querySelector('button').onclick=()=>dialog.close();
+    dialog.append(item.querySelector('form'));
+    item.replaceWith(dialog);
+    button.onclick=()=>dialog.showModal();
+    choices.append(button);
+  }
+  panel.append(choices);
+}
+let portraitUrl;
+async function loadPortrait(){
+  if(portraitUrl){URL.revokeObjectURL(portraitUrl);portraitUrl=null;}
+  const img=app.querySelector?.('[data-portrait]');
+  if(!img)return;
+  try{
+    const response=await fetch((hostedApi||base)+'/api/media/'+img.dataset.portrait,{headers:authHeaders()});
+    if(!response.ok)throw Error();
+    const blob=await response.blob();
+    if(!img.isConnected)return;
+    portraitUrl=URL.createObjectURL(blob);
+    img.onload=()=>{img.hidden=false;};
+    img.onerror=()=>notify('Your photo could not be displayed.');
+    img.src=portraitUrl;
+  }catch{if(img.isConnected)notify('Your photo could not be loaded.');}
+}
 export async function reload(){
   const render=++pageVersion;
   actions.clear();
@@ -151,7 +190,7 @@ export async function reload(){
   app.setAttribute('aria-busy','true');
   try{
     const html=publicPage?auth(route):shell(route,allowed&&Object.hasOwn(views,screen)?await views[screen](route):heading('Page unavailable'));
-    if(render===pageVersion)app.innerHTML=html;
+    if(render===pageVersion){app.innerHTML=html;prepareLeadActions();void loadPortrait();}
   }catch(error){
     if(render===pageVersion)app.innerHTML=publicPage?authFrame(heading('Connection unavailable',error.message)+'<button class="button" data-retry>Retry</button>'):
       shell(route,heading('Page unavailable',error.message)+'<button class="button" data-retry>Retry</button>');

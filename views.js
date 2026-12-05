@@ -24,18 +24,14 @@ function queueTable(rows){
 async function todayView(){
   const model=await api('today');
   const reportRoute='/performance?from='+model.day+'&to='+model.day;
-  let score;
-  try { score=await api(reportRoute.slice(1)); } catch(error) {
-    if(error.message && !user)throw error;
-  }
   const target=model.target;
   const remaining=target===null?null:Math.max(0,target-model.qualified);
   const targetNote=target===null?(model.holiday?(model.weekend?'Weekend holiday':'Company holiday'):'No target assigned today'):
     remaining===0?'Daily target met':remaining+' more to reach your target';
-  const waiting=score?.pending.filter(item=>item.status==='pending').length;
   const progress=target>0?`<progress aria-label="Daily qualifying lead target" max="${Number(target)}" value="${Math.min(model.qualified,target)}"></progress>`:'';
-  const pointCard=panel("Today's points",`<strong class="stat-value">${esc(score?.points??'Unavailable')}</strong><p>${score?(waiting?esc(waiting)+' milestone(s) awaiting review':'Net points for today'):'Open your points history to retry.'}</p>`+link('View points history',reportRoute,'small'));
-  const targetCard=panel("Daily lead target",`<strong class="stat-value">${esc(model.qualified)}${target===null?' qualifying':' / '+esc(target)}</strong>${progress}<p>${esc(targetNote)}</p>`);
+  const pointCard=panel("Today's points",`<strong class="stat-value">${esc(model.points??'Unavailable')}</strong><p>Net points earned today</p>`+link('View points history',reportRoute,'small'));
+  const targetCard=panel("Daily lead target",`<strong class="stat-value">${target===null && model.scheduledGoal==null?'No target due':esc(model.qualified)+' / '+esc(target??model.scheduledGoal)}</strong>${progress}<p>${esc(targetNote)}${model.holiday && model.scheduledGoal!=null?' · Scheduled goal, no missed-target deduction':''}</p>`+
+    (target===null?`<small>Weekday target · ${esc(model.weekdayTarget??'Unassigned')} &nbsp; | &nbsp; Qualified today · ${esc(model.qualified)}</small>`:''));
   const tasks=model.items.filter(x=>x.queue==='Overdue'||x.queue==='Due Today');
   const list=tasks.slice(0,5).map(row=>`<li><div>${leadLink(row)}<small>${esc(row.action)}</small></div><div>${pill(row.queue,row.queue==='Overdue')}<small>${esc(date(row.due_day))} ${esc(row.due_time)}</small></div></li>`).join('');
   const reminders=model.alerts.map(row=>`<div class="actions">${pill(row.kind)}${leadLink(row)}<button type="button" class="button small" data-alert="${Number(row.id)}">Dismiss</button></div>`).join('');
@@ -112,11 +108,12 @@ async function detailView(id){
   const shortcuts=phone?`<a class="button" href="tel:+${esc(phone)}">Call</a><a class="button" href="https://wa.me/${esc(phone)}" target="_blank" rel="noreferrer">Open WhatsApp</a>`:'';
   const outreach=actionForm(lead,'outreach','Save outreach',fields(field('method','Method',{choices:Object.keys(outcomes)}),field('outcome','Result',{choices:outcomes.Call}),
     field('occurred','Contact time (IST)',{type:'datetime-local'}),field('interest','Interest',{choices:interests,value:lead.interest}),
-    field('note','Result note',{type:'textarea',required:true,full:true}))+next(!current)+(current?check('complete','Complete the current follow-up')+field('reason','Rescheduling reason'):''),
-    values=>({...values,complete:values.complete==='on'}));
+    field('note','Result note',{type:'textarea',required:true,full:true} ))+(current?field('plan','Follow-up',{choices:[['keep','Keep scheduled follow-up'],['done','Complete and schedule next'],['move','Reschedule']]})+
+        '<fieldset data-plan-fields hidden disabled><legend>Next follow-up</legend>'+next()+field('reason','Reason (optional)')+'</fieldset>':next()),
+    values=>({...values,complete:values.plan==='done'}));
   const operations=['Won','Lost'].includes(lead.stage)?
     details('Reopen lead',actionForm(lead,'reopen','Reopen lead',next()+field('reason','Reopening reason',{required:true}))):
-    details('Record outreach',outreach,true)+
+    details('Record outreach',outreach)+
     details(current?'Reschedule follow-up':'Schedule follow-up',actionForm(lead,'schedule','Save follow-up',next()+field('reason','Reason',{required:Boolean(current)})))+
     details('Record demo sent',actionForm(lead,'demo','Save demo',fields(field('link','Demo URL',{type:'url',required:true}),field('occurred','Sent time (IST)',{type:'datetime-local'}),
       evidence(),field('note','Client response',{choices:[['','Awaiting response'],'Viewed','Liked','Wants changes','No reply']}),
@@ -158,15 +155,22 @@ async function detailView(id){
   }
   const verify=table(['Milestone','Date','Status','Reason'],milestones.map(x=>[esc(x.kind),esc(date(x.business_day)),pill(x.status==='pending'?'Awaiting verification':x.status),esc(x.reason)]));
   const proofLinks=proofs.map(x=>`<a class="button small" href="#" data-download="media/${x.id}" target="_blank" rel="noreferrer">${esc(x.label||x.purpose)}</a>`).join(' ');
-  const timeline=`<ul class="timeline">${activities.map(x=>`<li><span class="muted">${esc(date(x.occurred_at))}</span><div><strong>${esc(x.kind)}</strong> <small>${esc(x.actor_name)}</small><p>${
+  const visibleActivities=activities.filter(x=>x.kind!=='follow-up plan saved'||!activities.some(other=>other.occurred_at===x.occurred_at && other.actor_name===x.actor_name && ['follow-up scheduled','follow-up rescheduled'].includes(other.kind)));
+  const timeline=`<ul class="timeline">${visibleActivities.map(x=>`<li><span class="muted">${esc(date(x.occurred_at))}</span><div><strong>${esc(x.kind)}</strong> <small>${esc(x.actor_name)}</small><p>${
     esc(Object.entries(x.details).filter(([key,value])=>value&&!['proof','followup'].includes(key)).map(([key,value])=>key.replace(/([A-Z])/g,' $1')+' · '+value).join(' · '))
   }</p></div></li>`).join('')}</ul>`;
+  const tabs=[['summary','Summary'],['contact','Contact & pitch'],['history','History']];
+  if(user.role==='admin')tabs.push(['manage','Manage']);
+  const active=tabs.some(([key])=>key===params().tab)?params().tab:'summary';
+  const tabNav='<nav class="record-tabs" aria-label="Lead sections">'+tabs.map(([key,label])=>link(label,'/leads/'+id+'?tab='+key,key===active?'primary':'quiet')).join('')+'</nav>';
+  const followup=panel('Next follow-up',current?`<strong class="next-action">${esc(current.action)}</strong><p>${esc(date(current.due_day))} ${esc(current.due_time)} IST</p>`:empty('No follow-up scheduled.'));
+  const actionPicker='<section class="panel lead-actions"><h2>Update this lead</h2>'+operations+'</section>';
+  const history=panel('Activity',timeline)+(milestones.length||proofs.length?panel('Verification',verify+proofLinks):'')+
+    details('Assignment history',table(['Intern','Date','Reason'],assignments.map(x=>[esc(x.name||'Unassigned'),esc(date(x.created_at)),esc(x.reason)])));
+  const content={summary:followup+actionPicker,contact:panel('Contact & pitch',info(fieldsDisplay.filter(([,v])=>v)))+details('Edit lead details',await leadForm(lead)),history,manage:admin};
   return heading(lead.brand,[lead.niche,lead.city].filter(Boolean).join(' · '),shortcuts)+stack(
-    `<div class="actions">${pill(lead.stage,true)}${pill(lead.interest)}${lead.complete?'':pill('Incomplete',true)}${lead.review_state==='clear'?'':pill('Duplicate review')}</div>`,
-    `<div class="grid">${panel('Business and contact details',info(fieldsDisplay))}${panel('Follow-up',current?info([['Due date',esc(date(current.due_day))],
-      ['Time (IST)',esc(current.due_time)],['Next action',esc(current.action)]]):empty('No active follow-up.'))}</div>`,
-    operations,admin,details('Edit lead details',await leadForm(lead)),panel('Verification',verify+(proofLinks?`<div class="actions">${proofLinks}</div>`:'')),
-    panel('Activity timeline',timeline),panel('Assignment history',table(['Intern','Date','Reason'],assignments.map(x=>[esc(x.name||'Unassigned'),esc(date(x.created_at)),esc(x.reason)]))));
+    '<div class="actions">'+pill(lead.stage,true)+pill(lead.interest)+(lead.complete?'':pill('Incomplete'))+(lead.review_state==='clear'?'':pill('Duplicate review'))+'</div>',tabNav,content[active]);
+
 }
 async function performanceView(){
   const model=await api('performance'+routeSearch());
@@ -191,22 +195,28 @@ async function leaderboardView(){
     table(['Rank','Intern','Points','Stars','Badges'],rows.map(x=>[esc(x.rank),esc(x.name),esc(x.points),esc(x.stars?'★'.repeat(x.stars)+' ('+x.stars+')':'—'),esc(x.badges.join(', ')||'—')])));
 }
 function profileView(){
-  return heading('My profile','Update your contact details and request changes to your profile.')+stack(
-    panel('Account',info([['Company email',esc(user.email)],['Status',pill(user.status)]])),
-    panel('Contact and photo',form(fields(field('phone','Mobile number',{type:'tel',value:user.profile.phone}),
+  const initials=user.name.trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('');
+  return heading('My profile')+stack(
+    `<section class="profile-hero"><div class="portrait" aria-label="Profile photo">${esc(initials)}${user.profile.photo?`<img data-portrait="${Number(user.profile.photo)}" alt="Your profile photo" hidden>`:''}</div><div><h2>${esc(user.name)}</h2><p>${esc(user.email)}</p>${pill(user.status)}</div></section>`,
+    panel('Personal details',info(['phone','city','college','course','year','languages'].filter(k=>user.profile[k]).map(k=>[profileFields[k],esc(user.profile[k])]))),
+    details('Edit contact & photo',form(fields(field('phone','Mobile number',{type:'tel',value:user.profile.phone}),
       field('photo','Profile photo',{type:'file',accept:'image/png,image/jpeg,image/webp'})),async values=>{
         await api('profile',{phone:values.phone,photo:await fileData(values.photo)});
         notify('Profile saved.');
         await refreshSession();
       })),
-    panel('Request a profile change',form(fields(...Object.entries(profileFields).filter(([key])=>key!=='phone').map(([key,name])=>field(key,name,{value:user[key]??user.profile[key]}))),
+    details('Request a profile change',form(fields(...Object.entries(profileFields).filter(([key])=>key!=='phone').map(([key,name])=>field(key,name,{value:user[key]??user.profile[key]}))),
       post('profile',values=>({request:values}),'Profile change submitted.'),'Request review')),
-    panel('Change password',form(fields(field('currentPassword','Current password',{type:'password',required:true,autocomplete:'current-password'}),
+    details('Change password',form(fields(field('currentPassword','Current password',{type:'password',required:true,autocomplete:'current-password'}),
       field('newPassword','New password',{type:'password',required:true,autocomplete:'new-password'})),async values=>{
         await api('profile',values);notify('Password updated. Sign in again.');await refreshSession();
       },'Update password')));
 }
 document.addEventListener('change',event=>{
+  if(event.target.name==='plan'){
+    const fields=event.target.form.querySelector('[data-plan-fields]');
+    fields.hidden=fields.disabled=event.target.value==='keep';
+  }
   if(event.target.name!=='method')return;
   const selectBox=event.target.form?.elements.outcome;
   if(selectBox)selectBox.innerHTML=select(outcomes[event.target.value]);
