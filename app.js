@@ -1,0 +1,244 @@
+import { views } from './views.js';
+const app = document.querySelector('#app');
+export const base = document.querySelector('meta[name="leadtrack-base"]').content;
+const hostedApi = document.querySelector('meta[name="leadtrack-api"]')?.content;
+const sessionKey = 'vcretix-leadtrack-staging-session';
+const authHeaders = () => hostedApi && sessionStorage.getItem(sessionKey)
+  ? { Authorization: 'Bearer ' + sessionStorage.getItem(sessionKey) } : {};
+const currentUrl = () => hostedApi ? new URL(location.hash.slice(1) || '/', location.origin) : location;
+const appUrl = route => base + (hostedApi ? '/#' : '') + route;
+export const routeSearch = () => currentUrl().search;
+export let user;
+let logo, counter = 0, pageVersion = 0, timer;
+const actions = new Map();
+const path = () => currentUrl().pathname.slice(hostedApi ? 0 : base.length).replace(/\/$/,'') || '/';
+export const params = () => Object.fromEntries(new URLSearchParams(routeSearch()));
+export const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+export const link = (label,url,kind='') => `<a class="button ${kind}" data-route href="${esc(appUrl(url))}">${esc(label)}</a>`;
+export const leadLink = (row) => `<a data-route href="${appUrl('/leads/'+Number(row.lead ?? row.id))}">${esc(row.brand)}</a>`;
+export const date = value => value ? new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Kolkata'}).format(new Date(value.length===10 ? value+'T00:00:00+05:30' : value)) : '—';
+export const today = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kolkata',dateStyle:'short'}).format(new Date());
+export const pct = (a,b) => b ? Math.round(a/b*100)+'%' : '—';
+export const heading = (title,desc='',action='') => `<header class="pagehead"><div><h1>${esc(title)}</h1>${desc?`<p>${esc(desc)}</p>`:''}</div><div class="actions">${action}</div></header>`;
+export const empty = text => `<div class="empty">${esc(text)}</div>`;
+export const panel = (title,html) => `<section class="panel"><h2>${esc(title)}</h2>${html}</section>`;
+export const stack = (...parts) => `<div class="stack">${parts.join('')}</div>`;
+export const details = (title,html,open=false) => `<details${open?' open':''}><summary>${esc(title)}</summary>${html}</details>`;
+export const pill = (value,strong=false) => `<span class="pill${strong?' dark':''}">${esc(value)}</span>`;
+export const metrics = (...rows) => `<div class="metrics">${rows.map(([label,value,sub])=>`<div class="metric"><span>${esc(label)}</span><strong>${esc(value)}</strong>${sub?`<small>${esc(sub)}</small>`:''}</div>`).join('')}</div>`;
+export const table = (names,rows,message='No records in this view.') => rows.length ? `<div class="table-wrap"><div class="scroll" tabindex="0" role="region" aria-label="${esc(names.join(', '))}"><table><thead><tr>${names.map(x=>`<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(cell=>`<td>${cell??'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>` : empty(message);
+export const info = rows => `<dl class="definition">${rows.map(([label,data])=>`<dt>${esc(label)}</dt><dd>${data||'—'}</dd>`).join('')}</dl>`;
+export const fields = (...html) => `<div class="fields">${html.join('')}</div>`;
+export const select = (list,value='') => list.map(item=>{
+  const [key,name]=Array.isArray(item)?item:[item,item];
+  return `<option value="${esc(key)}"${String(key)===String(value??'')?' selected':''}>${esc(name)}</option>`;
+}).join('');
+export function field(key,label,{type='text',value='',choices,required=false,placeholder='',accept='',autocomplete='off',full=false}={}){
+  const attributes=`name="${esc(key)}"${required?' required':''}`;
+  const input=choices?`<select ${attributes}>${select(choices,value)}</select>`:
+    type==='textarea'?`<textarea ${attributes}>${esc(value)}</textarea>`:
+    `<input ${attributes} type="${esc(type)}" value="${type==='file'?'':esc(value)}" placeholder="${esc(placeholder)}" autocomplete="${esc(autocomplete)}"${accept?` accept="${esc(accept)}"`:''}>`;
+  return `<label class="field${full?' full':''}">${esc(label)}${input}</label>`;
+}
+export const check=(key,label)=>`<label class="check"><input type="checkbox" name="${esc(key)}">${esc(label)}</label>`;
+export function form(html,handler,label='Save'){
+  const key=++counter;
+  actions.set(String(key),handler);
+  return `<form data-form="${key}">${html}<div class="error" role="alert"></div><div class="actions"><button class="button primary" type="submit">${esc(label)}</button></div></form>`;
+}
+export function notify(text){
+  clearTimeout(timer);
+  const toast=document.querySelector('#toast');
+  toast.textContent=text;
+  timer=setTimeout(()=>{toast.textContent='';},4500);
+}
+export async function api(route,data){
+  const options=data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)};
+  options.headers = { ...options.headers, ...authHeaders() };
+  const response=await fetch((hostedApi || base)+'/api/'+route,options);
+  const body=await response.json();
+  if (hostedApi && response.ok && route === 'login') sessionStorage.setItem(sessionKey,body.token);
+  if (hostedApi && (response.status === 401 || route === 'logout')) sessionStorage.removeItem(sessionKey);
+  if(!response.ok){
+    if(response.status===401&&route!=='login'){
+      user=null;
+      notify('Your session expired. Sign in again.');
+      await go('/sign-in',true);
+    }
+    throw Object.assign(new Error(body.error),{details:body.details});
+  }
+  return body;
+}
+export async function downloadApi(route) {
+  const response = await fetch((hostedApi || base)+'/api/'+route,{headers:authHeaders()});
+  if (!response.ok) throw new Error('The download is unavailable.');
+  const url = URL.createObjectURL(await response.blob());
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') || '')?.[1] || 'LeadTrack attachment';
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+export const post=(route,map=x=>x,message='Saved.')=>async values=>{
+  await api(route,await map(values));
+  notify(message);
+  await reload();
+};
+export async function fileData(file){
+  if(!file?.size)return undefined;
+  if(file.size>4*1024*1024)throw new Error('Choose a file under 4 MB.');
+  const raw=await new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result);
+    reader.onerror=()=>reject(new Error('The file could not be read.'));
+    reader.readAsDataURL(file);
+  });
+  return {name:file.name,mime:file.type,data:raw.split(',')[1]};
+}
+export const profileFields={name:'Full name',email:'Company email',phone:'Mobile or WhatsApp',city:'City',upi:'UPI ID',
+  bank:'Bank name',payee:'UPI account name',college:'College',course:'Course',year:'Year',languages:'Languages'};
+const standardPassword={type:'password',required:true,autocomplete:'new-password'};
+export const logoBlock=()=>`<div class="brand"><img class="${logo?'mark-logo':''}" src="${base}/${logo?'logo.webp':'favicon.svg'}" alt=""><div>LeadTrack<small>Vcretix Technology</small></div></div>`;
+const authFrame=html=>`<div class="auth"><aside class="auth-brand">${logoBlock()}<div class="tagline">You Dream. We Create.</div></aside><main class="auth-main" id="main"><div class="auth-inner">${html}</div></main></div>`;
+function auth(route){
+  if(route==='/join'||route==='/recover'){
+    const recover=route==='/recover';
+    const data=recover?'':Object.entries(profileFields).map(([key,label])=>field(key,label,{required:['name','email','phone','city','upi','bank','payee'].includes(key),
+      type:key==='email'?'email':key==='phone'?'tel':'text'})).join('')+field('photo','Profile photo',{type:'file',accept:'image/png,image/jpeg,image/webp'});
+    return authFrame(`<h1>${recover?'Reset your password':'Create your account'}</h1><p>${recover?'Use at least 10 characters.':'Use your invited company email. An administrator will review your profile.'}</p>` +
+      form(fields(data,field('password','Password',standardPassword)),async values=>{
+        await api(recover?'reset':'register',{...values,photo:await fileData(values.photo),token:params().token});
+        notify(recover?'Password changed.':'Application submitted.');
+        await go('/sign-in',true);
+      },recover?'Reset password':'Submit profile'));
+  }
+  if(user&&user.status!=='active'){
+    const labels={pending:'Approval pending',rejected:'Application rejected',inactive:'Account deactivated'};
+    return authFrame(`<h1>${labels[user.status]}</h1><p>${esc(user.reason||'Contact the administrator for account updates.')}</p>`+form('',logout,'Sign out'));
+  }
+  return authFrame(`<h1>Sign in to LeadTrack</h1><p>Manage business leads, outreach and follow-ups.</p>`+
+    form(stack(field('email','Company email',{type:'email',required:true,autocomplete:'username'}),field('password','Password',{type:'password',required:true,autocomplete:'current-password'})),
+      async values=>{
+        user=(await api('login',values)).user;
+        await go(user.role==='admin'?'/overview':'/today',true);
+      },'Sign in')+'<p class="muted">Forgot your password? Request a secure link from the administrator.</p>');
+}
+const nav={
+  admin:[['Overview','overview'],['All Leads','leads'],['Follow-ups','queue'],['Interns','interns'],['Approvals','approvals'],['Targets & Points','targets'],
+    ['Reports','reports'],['Import & Export','transfer'],['Settings','settings']],
+  intern:[['Today','today'],['Add Lead','add'],['My Leads','leads'],['My Performance','performance'],['Leaderboard','leaderboard'],['My Profile','profile']]
+};
+const menuIcon='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
+function shell(route,html){
+  const section=route.split('/')[1];
+  return `<div class="layout"><aside class="sidebar" id="navigation">${logoBlock()}<nav aria-label="LeadTrack">${nav[user.role].map(([label,key])=>
+    `<a data-route href="${appUrl('/'+key)}"${section===key?' aria-current="page"':''}>${esc(label)}</a>`).join('')}</nav><div class="workspace-badge"><span class="avatar">${esc(user.name.split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase())}</span><div><strong>${esc(user.name)}</strong><small>${user.role==='admin'?'Administrator':'Intern'}</small></div></div></aside>`+
+    `<div><header class="topbar"><p>${esc(nav[user.role].find(([,key])=>key===section)?.[0]??'LeadTrack')}</p><div class="actions"><button class="button small quiet nav-toggle" type="button" data-menu aria-controls="navigation" aria-expanded="false">${menuIcon} Menu</button><button class="button small quiet" type="button" data-logout>Sign out</button></div></header><main class="content" id="main">${html}</main></div></div>`;
+}
+export async function reload(){
+  const render=++pageVersion;
+  actions.clear();
+  let route=path();
+  if(route==='/search'){ route='/leads'; history.replaceState(null,'',appUrl(route+routeSearch())); }
+  const publicPage=!user||user.status!=='active'||['/join','/recover'].includes(route);
+  if(!publicPage&&['/','/sign-in'].includes(route)){
+    route=user.role==='admin'?'/overview':'/today';
+    history.replaceState(null,'',appUrl(route));
+  }
+  const screen=route.slice(1).split('/')[0];
+  const allowed=user?.role==='admin'||!['overview','interns','approvals','settings','targets','reports','transfer'].includes(screen);
+  app.setAttribute('aria-busy','true');
+  try{
+    const html=publicPage?auth(route):shell(route,allowed&&Object.hasOwn(views,screen)?await views[screen](route):heading('Page unavailable'));
+    if(render===pageVersion)app.innerHTML=html;
+  }catch(error){
+    if(render===pageVersion)app.innerHTML=publicPage?authFrame(heading('Connection unavailable',error.message)+'<button class="button" data-retry>Retry</button>'):
+      shell(route,heading('Page unavailable',error.message)+'<button class="button" data-retry>Retry</button>');
+  }finally{
+    if(render===pageVersion)app.setAttribute('aria-busy','false');
+  }
+}
+export async function go(url,replace=false){
+  history[replace?'replaceState':'pushState'](null,'',appUrl(url));
+  await reload();
+  const title=document.querySelector('#main h1');
+  title?.setAttribute('tabindex','-1');
+  title?.focus({preventScroll:true});
+  scrollTo(0,0);
+}
+export function queryGo(url,values){
+  const query=new URLSearchParams(Object.entries(values).filter(([,x])=>typeof x==='string'&&x));
+  return go(url+(query.size?'?'+query:''));
+}
+async function logout(){
+  await api('logout',{});
+  user=null;
+  await go('/sign-in',true);
+}
+export async function refreshSession(){
+  const model=await api('session');
+  user=model.user;
+  logo=model.logo;
+  await reload();
+}
+export function tokenForm(element,endpoint,result){
+  const query = new URLSearchParams({token:result.token});
+  const target = new URL(appUrl(endpoint+'?'+query),location.origin);
+  const block=document.createElement('div');
+  block.dataset.token='true';
+  block.className='banner';
+  block.innerHTML=`<strong>Expires ${esc(date(result.expires))}</strong>${field('link','Copy link',{value:target.href})}<button class="button small" type="button">Copy link</button>`;
+  block.querySelector('button').onclick=async ()=>{
+    try{await navigator.clipboard.writeText(target.href);notify('Link copied.');}
+    catch{block.querySelector('input').select();}
+  };
+  element.parentElement.querySelector('[data-token]')?.remove();
+  element.after(block);
+}
+app.addEventListener('submit',async event=>{
+  const form=event.target.closest('[data-form]');
+  if(!form)return;
+  event.preventDefault();
+  const submit=form.querySelector('[type=submit]');
+  const error=form.querySelector('.error');
+  error.textContent='';
+  submit.disabled=true;
+  try{
+    const callback=actions.get(form.dataset.form);
+    await callback(Object.fromEntries(new FormData(form)),form);
+  }catch(problem){
+    error.textContent=problem.message;
+    const match=problem.details?.match;
+    if(match?.id)error.insertAdjacentHTML('beforeend',' '+leadLink(match));
+    if(match?.restricted)error.append(' '+[match.assignee,match.stage,match.lastContact?'Last outreach '+date(match.lastContact):'',match.nextFollowup?'Follow-up '+date(match.nextFollowup):''].filter(Boolean).join(' · '));
+  }finally{submit.disabled=false;}
+});
+app.addEventListener('click',async event=>{
+  const anchor=event.target.closest('a[data-route]');
+  if(anchor&&event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.shiftKey){
+    event.preventDefault();
+    const url=new URL(anchor.href);
+    await go(hostedApi ? url.hash.slice(1) : url.pathname.slice(base.length)+url.search);
+    return;
+  }
+  const download = event.target.closest('a[data-download]');
+  if (download) {
+    event.preventDefault();
+    try { await downloadApi(download.dataset.download); } catch (error) { notify(error.message); }
+    return;
+  }
+  const menu=event.target.closest('[data-menu]');
+  if(menu)menu.setAttribute('aria-expanded',String(document.querySelector('.sidebar').classList.toggle('open')));
+  try{
+    if(event.target.closest('[data-logout]'))await logout();
+    if(event.target.closest('[data-retry]'))await refreshSession();
+    if(event.target.closest('[data-print]'))window.print();
+    const alert=event.target.closest('[data-alert]');
+    if(alert){await api('alerts/'+alert.dataset.alert,{});await reload();}
+  }catch(error){notify(error.message);}
+});
+addEventListener('popstate',reload);
+refreshSession().catch(error=>{
+  app.setAttribute('aria-busy','false');
+  app.innerHTML=authFrame(heading('Connection unavailable',error.message)+'<button class="button" data-retry>Retry</button>');
+});

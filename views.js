@@ -1,0 +1,205 @@
+import { routeSearch, downloadApi,api,base,user,params,esc,leadLink,link,date,pct,heading,panel,stack,details,pill,metrics,table,empty,info,fields,field,select,check,
+  form,post,fileData,notify,go,queryGo,reload,refreshSession,profileFields} from './app.js';
+import {adminViews} from './admin.js';
+
+export const stages=['New','Contacted','Interested','Demo Sent','Meeting Booked','Won','Lost'];
+const interests=['Not yet known','Hot','Warm','Cold','Not interested'];
+export const peopleOptions=(people,label='All interns')=>[['',label],...people.map(x=>[x.id,x.name])];
+const outcomes={Call:['Answered and spoke','No answer','Switched off','Not reachable','Callback requested','Wrong number'],
+  WhatsApp:['Client replied','Message sent','Message read','Callback requested','Wrong number'],
+  Email:['Client replied','Message sent','Message read','Callback requested','Wrong number'],
+  'In person':['In-person conversation','Visit attempted','Callback requested']};
+const safeWeb=value=>{
+  try{
+    const url=new URL(value);
+    return ['https:','http:'].includes(url.protocol)?`<a href="${esc(url.href)}" target="_blank" rel="noreferrer">${esc(value)}</a>`:esc(value);
+  }catch{return esc(value);}
+};
+function queueTable(rows){
+  const admin=user.role==='admin';
+  return table(['Lead','Due','Next action','Status',...(admin?['Assignee']:[])],rows.map(row=>[
+    leadLink(row),esc(date(row.due_day)+(row.due_time?' · '+row.due_time:'')),esc(row.action),pill(row.queue,row.queue==='Overdue'),...(admin?[esc(row.intern)]:[])
+  ]),'No follow-ups in this view.');
+}
+async function todayView(){
+  const model=await api('today');
+  const due=model.items.filter(x=>x.queue==='Due Today');
+  const overdue=model.items.filter(x=>x.queue==='Overdue');
+  const banner=model.holiday?`<p class="banner">${model.weekend?'Weekend holiday':'Company holiday'}${due.length?' · Scheduled follow-ups are due today.':''}</p>`:'';
+  const alerts=model.alerts.map(row=>`<div class="actions">${pill(row.kind,row.kind==='overdue')}${leadLink(row)}<small>${esc(date(row.due_day))}</small><button type="button" class="button small" data-alert="${row.id}">Dismiss</button></div>`).join('');
+  return heading('Today',date(model.day)+' · India Standard Time',link('Add lead','/add','primary'))+
+    stack(banner,metrics(['Qualifying leads',model.target===null?model.qualified:model.qualified+'/'+model.target,model.target===null?'No daily target for this date':pct(model.qualified,model.target)],['Due today',due.length],['Overdue',overdue.length]),
+      alerts?panel('Reminders',alerts):'',panel('Due Today',queueTable(due)),panel('Overdue',queueTable(overdue)),
+      panel('Upcoming',queueTable(model.items.filter(x=>x.queue==='Upcoming').slice(0,8))),panel('Completed',queueTable(model.items.filter(x=>x.queue==='Completed').slice(0,8))));
+}
+async function queueView(){
+  const labels=['Due Today','Overdue','Upcoming','Completed'];
+  const selected=params().view??labels[0];
+  const rows=await api('queue');
+  return heading('Follow-ups','Review assigned and completed follow-ups.')+stack(`<div class="tabs">${labels.map(x=>link(x,'/queue?view='+encodeURIComponent(x),x===selected?'primary':'')).join('')}</div>`,
+    queueTable(rows.filter(x=>x.queue===selected)));
+}
+function leadTable(rows){
+  return table(['Business','Location','Stage','Interest or last outreach','Assignee','Next follow-up'],rows.map(row=>row.restricted?
+    ['Restricted match','—',pill(row.stage),esc(date(row.lastContact)),esc(row.assignee||'—'),esc(date(row.nextFollowup))]:
+    [leadLink(row),esc([row.area,row.city].filter(Boolean).join(', ')),pill(row.stage),pill(row.interest),esc(row.assigned_name||'Unassigned'),esc(date(row.next_due))]),'No matching lead.');
+}
+async function leadList(shared=false){
+  const values=params();
+  const admin=user.role==='admin';
+  const people=admin?(await api('approvals')).people:[];
+  const route=shared?'/search':'/leads';
+  const rows=await api((values.q&&user.role==='intern'?'search':'leads')+routeSearch());
+  const filter=(key,label,options={})=>field(key,label,{value:values[key],...options});
+  const filtering=form(fields(filter('q','Search',{placeholder:'Business, owner, phone or location'}),
+    filter('stage','Stage',{choices:[['','All stages'],...stages]}),filter('interest','Interest',{choices:[['','Any'],...interests]}),
+    ...(admin?[filter('assignee','Assignee',{choices:peopleOptions(people)}),filter('website_state','Website',{choices:[['','Any'],'Yes','No','Unknown']}),
+      filter('niche','Niche'),filter('location','Location'),filter('from','Created from',{type:'date'}),filter('to','Created through',{type:'date'})]:[])),
+    next=>queryGo(route,next),shared?'Search':'Apply filters');
+  return heading(shared?'Search leads':admin?'All leads':'My leads',shared?'Check which businesses have already been contacted.':'Manage outreach and lead stages.',
+    link('Add lead','/add','primary'))+stack(panel(shared?'Find a business':'Filter leads',filtering),shared&&!values.q?empty('Enter a search to find a business.'):leadTable(rows));
+}
+async function leadForm(row){
+  const data=row??{};
+  const pick=(key,label,options={})=>field(key,label,{value:data[key],...options});
+  const people=!row&&user.role==='admin'?(await api('approvals')).people.filter(p=>p.status==='active'):[];
+  const group=(label,...inputs)=>`<fieldset><legend>${esc(label)}</legend>${fields(...inputs)}</fieldset>`;
+  return form(stack(group('Business',pick('brand','Business name',{required:true}),pick('niche','Niche',{required:true}),
+    pick('city','City',{required:true}),pick('area','Area',{required:true}),pick('owner','Owner or contact name'),pick('source','Source')),
+    group('Contact',pick('phone','Phone',{type:'tel'}),pick('whatsapp','WhatsApp',{type:'tel'}),pick('alternate','Alternate number',{type:'tel'}),pick('email','Business email',{type:'email'}),pick('social','Social profile')),
+    group('Website and opportunity',pick('website_state','Website availability',{required:true,choices:[['','Choose'],'Yes','No']}),
+      pick('website','Website URL',{type:'url'}),pick('interest','Interest',{choices:interests}),
+      ...(!row&&user.role==='admin'?[pick('assignee','Assign to',{choices:peopleOptions(people,'Unassigned')})]:[]),
+      pick('weaknesses','Brand weaknesses',{type:'textarea'}),pick('pitch','What to pitch',{type:'textarea'}))),
+    async values=>{
+      const response=await api(row?'leads/'+row.id+'/edit':'leads',{...values,version:data.version});
+      notify(row?'Lead updated.':'Lead created.');
+      await go('/leads/'+response.id);
+    },row?'Save changes':'Create lead');
+}
+const next=(required=true)=>fields(field('day','Next follow-up date (IST)',{type:'date',required}),field('time','Time (optional, IST)',{type:'time'}),field('action','Next action',{required}));
+const evidence=()=>field('file','Private evidence',{type:'file',accept:'image/png,image/jpeg,image/webp,application/pdf'});
+const convertEvidence=async values=>({...values,file:await fileData(values.file)});
+function actionForm(lead,type,label,inputs,transform=x=>x){
+  return form(inputs,async (values,element)=>{
+    const requestKey=element.dataset.requestKey ||= crypto.randomUUID();
+    await api('leads/'+lead.id+'/action',{...await transform(values),type,requestKey});
+    notify('Lead activity saved.');
+    await reload();
+  },label);
+}
+async function detailView(id){
+  const {lead,activities,followups,proofs,milestones,assignments}=await api('leads/'+id);
+  const current=followups.find(row=>row.status==='open');
+  const fieldsDisplay=[['Location',esc([lead.area,lead.city].join(', '))],['Niche',esc(lead.niche)],['Owner',esc(lead.owner)],['Phone',esc(lead.phone)],
+    ['WhatsApp',esc(lead.whatsapp)],['Alternate phone',esc(lead.alternate)],['Business email',esc(lead.email)],['Website',lead.website?safeWeb(lead.website):esc(lead.website_state)],
+    ['Social profile',safeWeb(lead.social)],['Source',esc(lead.source)],['Weaknesses',esc(lead.weaknesses)],['Pitch',esc(lead.pitch)]];
+  const digits=(lead.whatsapp||lead.phone||lead.alternate).replace(/\D/g,'');
+  const phone=digits.length===10?'91'+digits:digits;
+  const shortcuts=phone?`<a class="button" href="tel:+${esc(phone)}">Call</a><a class="button" href="https://wa.me/${esc(phone)}" target="_blank" rel="noreferrer">Open WhatsApp</a>`:'';
+  const outreach=actionForm(lead,'outreach','Save outreach',fields(field('method','Method',{choices:Object.keys(outcomes)}),field('outcome','Result',{choices:outcomes.Call}),
+    field('occurred','Contact time (IST)',{type:'datetime-local'}),field('interest','Interest',{choices:interests,value:lead.interest}),
+    field('note','Result note',{type:'textarea',required:true,full:true}))+next(!current)+(current?check('complete','Complete the current follow-up')+field('reason','Rescheduling reason'):''),
+    values=>({...values,complete:values.complete==='on'}));
+  const operations=['Won','Lost'].includes(lead.stage)?
+    details('Reopen lead',actionForm(lead,'reopen','Reopen lead',next()+field('reason','Reopening reason',{required:true}))):
+    details('Record outreach',outreach,true)+
+    details(current?'Reschedule follow-up':'Schedule follow-up',actionForm(lead,'schedule','Save follow-up',next()+field('reason','Reason',{required:Boolean(current)})))+
+    details('Record demo sent',actionForm(lead,'demo','Save demo',fields(field('link','Demo URL',{type:'url',required:true}),field('occurred','Sent time (IST)',{type:'datetime-local'}),
+      evidence(),field('note','Client response',{choices:[['','Awaiting response'],'Viewed','Liked','Wants changes','No reply']}),
+      ...(current?[field('followupChoice','Follow-up plan',{choices:[['replace','Use demo follow-up date'],['keep','Keep current follow-up']]})]:[]))+
+      '<p class="muted">The default follow-up is two calendar days after sending.</p>'+next(false),convertEvidence))+
+    details('Record meeting',actionForm(lead,'meeting','Save meeting',fields(field('meetingDay','Meeting date',{type:'date',required:true}),
+      field('meetingTime','Meeting time (IST)',{type:'time',required:true}),field('mode','Mode',{choices:['Online','In person','Phone']}),
+      field('place','Meeting link or venue'),evidence(),field('note','Booking or reschedule notes',{type:'textarea'}))+next(!current),convertEvidence))+
+    details('Close deal as won',actionForm(lead,'won','Record win',fields(field('note','Outcome details',{type:'textarea'}),evidence()),convertEvidence))+
+    details('Close lead as lost',actionForm(lead,'lost','Close lead',field('note','Closure details',{type:'textarea',required:true})));
+  let admin='';
+  if(user.role==='admin'){
+    const people=(await api('approvals')).people.filter(p=>p.status==='active');
+    const merge=form(fields(field('survivor','Surviving lead ID',{type:'number',required:true}),field('reason','Merge reason',{required:true})),async(values,element)=>{
+      const target=await api('leads/'+Number(values.survivor));
+      const open=target.followups.find(row=>row.status==='open');
+      const preview=document.createElement('div');
+      preview.dataset.merge='true';
+      preview.innerHTML=info([
+        ['Source',esc(lead.brand+' · '+lead.phone)],['Survivor',esc(target.lead.brand+' · '+target.lead.phone)],
+        ['Source follow-up',esc(current?.due_day)],['Survivor follow-up',esc(open?.due_day)],
+        ['Source credit',esc(milestones.map(x=>x.kind+' '+x.status).join(', '))],['Survivor credit',esc(target.milestones.map(x=>x.kind+' '+x.status).join(', '))]
+      ])+'<button type="button" class="button primary">Confirm merge</button>';
+      preview.querySelector('button').onclick=async event=>{
+        event.target.disabled=true;
+        try{
+          await api('leads/'+id+'/merge',values);
+          notify('Duplicate merged.');
+          await go('/leads/'+Number(values.survivor));
+        }catch(error){notify(error.message);event.target.disabled=false;}
+      };
+      element.parentElement.querySelector('[data-merge]')?.remove();
+      element.after(preview);
+    },'Preview merge');
+    admin=details('Assign or reassign',actionForm(lead,'assign','Save assignment',fields(
+      field('assignee','Intern',{choices:peopleOptions(people,'Choose an intern'),required:true}),field('reason','Assignment reason',{required:true}))))+
+      details('Preview duplicate merge',merge)+details('Review milestones',milestones.length?milestones.map(item=>details(item.kind+' · '+item.status,
+        form(fields(field('status','Decision',{choices:['approved','rejected']}),field('reason','Rejection or reversal reason')),post('milestone/'+item.id),'Save decision'))).join(''):empty('No milestone records.'));
+  }
+  const verify=table(['Milestone','Date','Status','Reason'],milestones.map(x=>[esc(x.kind),esc(date(x.business_day)),pill(x.status==='pending'?'Awaiting verification':x.status),esc(x.reason)]));
+  const proofLinks=proofs.map(x=>`<a class="button small" href="#" data-download="media/${x.id}" target="_blank" rel="noreferrer">${esc(x.label||x.purpose)}</a>`).join(' ');
+  const timeline=`<ul class="timeline">${activities.map(x=>`<li><span class="muted">${esc(date(x.occurred_at))}</span><div><strong>${esc(x.kind)}</strong> <small>${esc(x.actor_name)}</small><p>${
+    esc(Object.entries(x.details).filter(([key,value])=>value&&!['proof','followup'].includes(key)).map(([key,value])=>key.replace(/([A-Z])/g,' $1')+' · '+value).join(' · '))
+  }</p></div></li>`).join('')}</ul>`;
+  return heading(lead.brand,[lead.niche,lead.city].filter(Boolean).join(' · '),shortcuts)+stack(
+    `<div class="actions">${pill(lead.stage,true)}${pill(lead.interest)}${lead.complete?'':pill('Incomplete',true)}${lead.review_state==='clear'?'':pill('Duplicate review')}</div>`,
+    `<div class="grid">${panel('Business and contact details',info(fieldsDisplay))}${panel('Follow-up',current?info([['Due date',esc(date(current.due_day))],
+      ['Time (IST)',esc(current.due_time)],['Next action',esc(current.action)]]):empty('No active follow-up.'))}</div>`,
+    operations,admin,details('Edit lead details',await leadForm(lead)),panel('Verification',verify+(proofLinks?`<div class="actions">${proofLinks}</div>`:'')),
+    panel('Activity timeline',timeline),panel('Assignment history',table(['Intern','Date','Reason'],assignments.map(x=>[esc(x.name||'Unassigned'),esc(date(x.created_at)),esc(x.reason)]))));
+}
+async function performanceView(){
+  const model=await api('performance'+routeSearch());
+  const values=params();
+  const filters=form(fields(field('from','From (IST)',{type:'date',value:values.from??model.days[0]?.day}),
+    field('to','Through (IST)',{type:'date',value:values.to??model.days.at(-1)?.day})),x=>queryGo('/performance',{...x,person:values.person}),'Apply dates');
+  return heading(values.person?'Intern performance':'My performance','Review targets, qualifications and verification.',link('Leaderboard','/leaderboard'))+stack(
+    panel('Reporting period',filters),metrics(['Target completion',pct(model.qualified,model.total)],['Target-day credits',model.qualified],['Net points',model.points],
+      ['Missed days',model.days.filter(x=>x.missed&&!x.waiver).length]),
+    panel('Daily targets',table(['Day','Qualifying','Target','Result'],model.days.map(x=>[esc(date(x.day)),esc(x.qualified),esc(x.target??'—'),
+      x.target===null?'—':pill(x.waiver?'Waived':x.missed?'Missed':x.qualified>=x.target?'Met':'In progress',x.missed&&!x.waiver)]))),
+    panel('Points ledger',table(['Day','Event','Points','Recorded'],model.ledger.map(x=>[esc(date(x.day)),esc(x.kind+(x.reversal?' reversal':'')),esc(x.amount),esc(date(x.created_at))]))),
+    panel('Verification',table(['Day','Milestone','Status','Reason'],model.pending.map(x=>[esc(date(x.day)),esc(x.kind),pill(x.status),esc(x.reason)]))),
+    panel('Activity',table(['Day','Attempts','Due','Done','Overdue'],model.activity.map(x=>[esc(date(x.day)),esc(x.attempts),esc(x.due),esc(x.done),esc(x.overdue)]))));
+}
+async function leaderboardView(){
+  const choices=[['daily','Daily'],['weekly','Weekly'],['monthly','Monthly'],['all','All time']];
+  const period=params().period||'weekly';
+  const rows=await api('leaderboard?period='+encodeURIComponent(period));
+  return heading('Leaderboard','Rankings use period net points. Stars use the current week.')+stack(
+    `<div class="tabs">${choices.map(([key,name])=>link(name,'/leaderboard?period='+key,key===period?'primary':'')).join('')}</div>`,
+    table(['Rank','Intern','Points','Stars','Badges'],rows.map(x=>[esc(x.rank),esc(x.name),esc(x.points),esc(x.stars?'★'.repeat(x.stars)+' ('+x.stars+')':'—'),esc(x.badges.join(', ')||'—')])));
+}
+function profileView(){
+  return heading('My profile','Update your contact details and request changes to your profile.')+stack(
+    panel('Account',info([['Company email',esc(user.email)],['Status',pill(user.status)]])),
+    panel('Contact and photo',form(fields(field('phone','Mobile number',{type:'tel',value:user.profile.phone}),
+      field('photo','Profile photo',{type:'file',accept:'image/png,image/jpeg,image/webp'})),async values=>{
+        await api('profile',{phone:values.phone,photo:await fileData(values.photo)});
+        notify('Profile saved.');
+        await refreshSession();
+      })),
+    panel('Request a profile change',form(fields(...Object.entries(profileFields).filter(([key])=>key!=='phone').map(([key,name])=>field(key,name,{value:user[key]??user.profile[key]}))),
+      post('profile',values=>({request:values}),'Profile change submitted.'),'Request review')),
+    panel('Change password',form(fields(field('currentPassword','Current password',{type:'password',required:true,autocomplete:'current-password'}),
+      field('newPassword','New password',{type:'password',required:true,autocomplete:'new-password'})),async values=>{
+        await api('profile',values);notify('Password updated. Sign in again.');await refreshSession();
+      },'Update password')));
+}
+document.addEventListener('change',event=>{
+  if(event.target.name!=='method')return;
+  const selectBox=event.target.form?.elements.outcome;
+  if(selectBox)selectBox.innerHTML=select(outcomes[event.target.value]);
+});
+export const views={
+  ...adminViews,today:todayView,queue:queueView,add:async()=>heading('Add lead','Enter the business and at least one usable number.')+panel('Lead details',await leadForm()),
+  leads:route=>/^\/leads\/\d+$/.test(route)?detailView(Number(route.split('/')[2])):leadList(),
+  search:()=>leadList(true),performance:performanceView,leaderboard:leaderboardView,profile:profileView
+};
