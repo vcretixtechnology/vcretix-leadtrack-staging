@@ -70,7 +70,7 @@ async function targets(){
   const team=accounts.people.filter(x=>x.status==='active');
   const set=(type,transform=x=>x)=>post('settings',x=>({...transform(x),type}));
   const targetForm=form(fields(field('person','Intern',{choices:peopleOptions(team)}),field('day','Effective date (IST)',{type:'date',value:today(),required:true}),
-    field('amount','Daily target (blank exempts)',{type:'number'}))+field('exact','Schedule',{choices:[['','Recurring weekdays'],['on','One day only']]}),set('target',x=>({...x,exact:x.exact==='on'})),'Save target');
+    field('amount','Daily target (blank exempts)',{type:'number'}))+field('exact','Schedule',{choices:[['','Recurring weekdays'],['on','One day only']]})+'<p data-target-preview aria-live="polite"></p>',set('target',x=>({...x,exact:x.exact==='on'})),'Save target');
   const pointForm=form(fields(field('kind','Event',{choices:['qualified','interested','demo','meeting','won','miss']}),
     field('day','Effective date (IST)',{type:'date',value:today(),required:true}),field('amount','Signed points',{type:'number',required:true})),set('point'),'Save point rule');
   const correction=form(fields(field('type','Correction',{choices:[['waiver','Waive missed target'],['target-correction','Correct closed target']]}),
@@ -113,7 +113,7 @@ async function reports(){
     ['Key actions',esc(x.actions.map(y=>y.brand+' · '+y.action).join(', '))]
   ]))).join(''):'';
   return heading('End-of-day reports','Reporting dates use India Standard Time.',data?'<button class="button" type="button" data-print>Print report</button>':'')+
-    stack(archive,data?panel(date(data.day),logoBlock()+reportTable+notes):'');
+    stack(link('Sales by product and intern','/sales'),archive,data?panel(date(data.day),logoBlock()+reportTable+notes):'');
 }
 async function transfer(){
   const people=(await api('approvals')).people.filter(x=>x.status==='active');

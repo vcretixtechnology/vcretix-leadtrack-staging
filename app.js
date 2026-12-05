@@ -136,10 +136,13 @@ function shell(route,html){
   const section=route.split('/')[1];
   return `<div class="layout"><aside class="sidebar" id="navigation">${logoBlock()}<nav aria-label="LeadTrack">${nav[user.role].map(([label,key])=>
     `<a data-route href="${appUrl('/'+key)}"${section===key?' aria-current="page"':''}>${esc(label)}</a>`).join('')}</nav><div class="workspace-badge"><span class="avatar">${esc(user.name.split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase())}</span><div><strong>${esc(user.name)}</strong><small>${user.role==='admin'?'Administrator':'Intern'}</small></div></div></aside>`+
-    `<div><header class="topbar"><p>${esc(nav[user.role].find(([,key])=>key===section)?.[0]??'LeadTrack')}</p><div class="actions">${link('Notifications','/notifications','small')}<button class="button small quiet nav-toggle" type="button" data-menu aria-controls="navigation" aria-expanded="false">${menuIcon} Menu</button><button class="button small quiet" type="button" data-logout>Sign out</button></div></header><main class="content" id="main">${html}</main></div></div>`;
+    `<div><header class="topbar"><p>${esc(nav[user.role].find(([,key])=>key===section)?.[0]??'LeadTrack')}</p><div class="actions"><a class="button small" data-route aria-label="Notifications" href="${appUrl('/notifications')}"><span aria-hidden="true">&#128276;</span> Notifications</a><button class="button small quiet nav-toggle" type="button" data-menu aria-controls="navigation" aria-expanded="false">${menuIcon} Menu</button><button class="button small quiet" type="button" data-logout>Sign out</button></div></header><main class="content" id="main">${html}</main>${user.role==='intern'?'<nav class="mobile-tabs" aria-label="Quick navigation">'+[['Today','today'],['Leads','leads'],['Add','add'],['Progress','performance'],['Profile','profile']].map(([l,k])=>link(l,'/'+k,k===section?'primary':'quiet')).join('')+'</nav>':''}</div></div>`;
 }
 function prepareInputs(){
   calendars(app);
+  const preview=app.querySelector?.('[data-target-preview]');
+  if(preview){const f=preview.closest('form'), show=()=>{preview.textContent=(f.elements.person.selectedOptions[0].textContent)+' · '+(f.elements.amount.value||'Exempt')+' · '+(f.elements.exact.value?'One day only':'Recurring weekdays')+' · '+f.elements.day.value;};f.oninput=f.onchange=show;show();}
+
   for(const input of app.querySelectorAll?.('input[name=photo]')||[]){
     const preview=document.createElement('img');preview.className='crop-preview';preview.hidden=true;
     const zoom=document.createElement('input');zoom.type='range';zoom.min=1;zoom.max=3;zoom.step=.1;zoom.value=1;zoom.hidden=true;zoom.setAttribute('aria-label','Photo zoom');
@@ -316,6 +319,7 @@ app.addEventListener('click',async event=>{
     if(alert){await api('alerts/'+alert.dataset.alert,{});await reload();}
   }catch(error){notify(error.message);}
 });
+if(typeof window!=='undefined')setInterval(()=>{if(!document.hidden && user?.status==='active' && path()==='/notifications')reload();},60000);
 addEventListener('popstate',reload);
 refreshSession().catch(error=>{
   app.setAttribute('aria-busy','false');

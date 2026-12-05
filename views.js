@@ -29,7 +29,7 @@ async function todayView(){
   const targetNote=target===null?(model.holiday?(model.weekend?'Weekend holiday':'Company holiday'):'No target assigned today'):
     remaining===0?'Daily target met':remaining+' more to reach your target';
   const progress=target>0?`<progress aria-label="Daily qualifying lead target" max="${Number(target)}" value="${Math.min(model.qualified,target)}"></progress>`:'';
-  const pointCard=panel("Today's points",`<strong class="stat-value">${esc(model.points??'Unavailable')}</strong><p>Net points earned today</p>`+link('View points history',reportRoute,'small'));
+  const pointCard=panel("Today's points",`<strong class="stat-value">${esc(model.points??'Unavailable')}</strong><p>Net points earned today</p><small>${esc(model.awaiting??0)} awaiting review</small>`+link('View points history',reportRoute,'small'));
   const targetCard=panel("Daily lead target",`<strong class="stat-value">${target===null && model.scheduledGoal==null?'No target due':esc(model.qualified)+' / '+esc(target??model.scheduledGoal)}</strong>${progress}<p>${esc(targetNote)}${model.holiday && model.scheduledGoal!=null?' · Scheduled goal, no missed-target deduction':''}</p>`+
     (target===null?`<small>Weekday target · ${esc(model.weekdayTarget??'Unassigned')} &nbsp; | &nbsp; Qualified today · ${esc(model.qualified)}</small>`:''));
   const tasks=model.items.filter(x=>x.queue==='Overdue'||x.queue==='Due Today');
@@ -112,7 +112,7 @@ async function detailView(id){
     ['Social profile',safeWeb(lead.social)],['Source',esc(lead.source)],['Weaknesses',esc(lead.weaknesses)],['Pitch',esc(lead.pitch)]];
   const digits=(lead.whatsapp||lead.phone||lead.alternate).replace(/\D/g,'');
   const phone=digits.length===10?'91'+digits:digits;
-  const shortcuts=phone?`<a class="button" href="tel:+${esc(phone)}">Call</a><a class="button" href="https://wa.me/${esc(phone)}" target="_blank" rel="noreferrer">Chat on WhatsApp</a>`:'';
+  const shortcuts=phone?`<a class="button" href="tel:+${esc(phone)}">Call</a><a class="button" href="https://wa.me/${esc(phone)}?text=${encodeURIComponent('Hello '+lead.brand+', ')}" target="_blank" rel="noreferrer">Chat on WhatsApp</a>`:'';
   const outreach=actionForm(lead,'outreach','Save outreach',fields(field('method','Method',{choices:Object.keys(outcomes)}),field('outcome','Result',{choices:outcomes.Call}),
     field('occurred','Contact time (IST)',{type:'datetime-local'}),field('interest','Interest',{choices:interests,value:lead.interest}),
     field('note','Result note',{type:'textarea',required:true,full:true} ))+(current?field('plan','Follow-up',{choices:[['keep','Keep scheduled follow-up'],['done','Complete and schedule next'],['move','Reschedule']]})+
@@ -170,11 +170,15 @@ async function detailView(id){
   if(user.role==='admin')tabs.push(['manage','Manage']);
   const active=tabs.some(([key])=>key===params().tab)?params().tab:'summary';
   const tabNav='<nav class="record-tabs" aria-label="Lead sections">'+tabs.map(([key,label])=>link(label,'/leads/'+id+'?tab='+key,key===active?'primary':'quiet')).join('')+'</nav>';
+  const lastMeeting=activities.find(x=>x.kind==='meeting');
+  const lastDemo=activities.find(x=>x.kind==='demo');
+  const appointment=lastMeeting?panel('Latest meeting',esc(date(lastMeeting.details.date)+' · '+lastMeeting.details.time+' IST · '+lastMeeting.details.mode)+(lastMeeting.details.place?'<p>'+safeWeb(lastMeeting.details.place)+'</p>':'')):'';
+  const demoLink=lastDemo?panel('Latest demo',safeWeb(lastDemo.details.link)):'';
   const followup=panel('Next follow-up',current?`<strong class="next-action">${esc(current.action)}</strong><p>${esc(date(current.due_day))} ${esc(current.due_time)} IST</p>`:empty('No follow-up scheduled.'));
   const actionPicker='<section class="panel lead-actions"><h2>Update this lead</h2>'+operations+'</section>';
   const history=panel('Activity',timeline)+(milestones.length||proofs.length?panel('Verification',verify+proofLinks):'')+
     details('Assignment history',table(['Intern','Date','Reason'],assignments.map(x=>[esc(x.name||'Unassigned'),esc(date(x.created_at)),esc(x.reason)])));
-  const content={summary:metrics(['First contact',first?date(first.business_day):'Not contacted'],['Product',lead.product||'Undecided'],...(lead.stage==='Won'&&activities.find(x=>x.kind==='won')?.details.price?[['Agreed price','₹'+activities.find(x=>x.kind==='won').details.price]]:[]))+followup+actionPicker,contact:panel('Contact & pitch',info(fieldsDisplay.filter(([,v])=>v)))+details('Edit lead details',await leadForm(lead)),history,manage:admin};
+  const content={summary:metrics(['First contact',first?date(first.business_day):'Not contacted'],['Product',lead.product||'Undecided'],...(lead.stage==='Won'&&activities.find(x=>x.kind==='won')?.details.price?[['Agreed price','₹'+activities.find(x=>x.kind==='won').details.price]]:[]))+followup+appointment+demoLink+actionPicker,contact:panel('Contact & pitch',info(fieldsDisplay.filter(([,v])=>v)))+details('Edit lead details',await leadForm(lead)),history,manage:admin};
   return heading(lead.brand,[lead.niche,lead.city].filter(Boolean).join(' · '),shortcuts)+stack(
     '<div class="actions">'+pill(lead.stage,true)+pill(lead.interest)+(lead.complete?'':pill('Incomplete'))+(lead.review_state==='clear'?'':pill('Duplicate review'))+'</div>',tabNav,content[active]);
 
@@ -207,7 +211,7 @@ async function profileView(){
   return heading('My profile')+stack(
     `<section class="profile-hero"><div class="portrait" aria-label="Profile photo">${esc(initials)}${user.profile.photo?`<img data-portrait="${Number(user.profile.photo)}" alt="Your profile photo" hidden>`:''}</div><div><h2>${esc(user.name)}</h2><p>${esc(user.profile.position||'Business Development Intern')} · ${esc(user.email)}</p>${pill(user.status)}</div></section>`,
     panel('Personal details',info(['phone','city','college','course','year','languages'].filter(k=>user.profile[k]).map(k=>[profileFields[k],esc(user.profile[k])]))),
-    metrics(['Points today',day.points],['Qualified today',day.qualified]),link('Account settings','/account'));
+    metrics(['Points today',day.points],['Qualified today',day.qualified],['Open follow-ups',day.items.filter(x=>x.status==='open').length]),link('Account settings','/account'));
 }
 async function accountView(){
   const requests=await api('my-requests');
@@ -226,6 +230,7 @@ async function accountView(){
       },'Update password')));
 }
 document.addEventListener('change',event=>{
+  if(event.target.name==='mode'){const place=event.target.form.elements.place;place.closest('label').hidden=event.target.value==='Phone';place.required=event.target.value!=='Phone';place.placeholder=event.target.value==='Online'?'https://':'Venue or address';}
   if(event.target.name==='existing_state'){event.target.form.querySelector('[data-existing]').hidden=event.target.value!=='Yes';}
   if(event.target.name==='plan'){
     const fields=event.target.form.querySelector('[data-plan-fields]');
@@ -242,7 +247,7 @@ async function salesView(demos){
   const names=await api('products');
   const filters=form(fields(field('intern','Intern',{choices:[['','Everyone'],...new Set(records.map(x=>x.intern).filter(Boolean))],value:v.intern}),field('product','Product',{choices:[['','All products'],...names.map(x=>x.name)],value:v.product}),field('status','Review',{choices:[['','All'], 'pending','approved','rejected'],value:v.status}),field('from','From',{type:'date',value:v.from}),field('to','Through',{type:'date',value:v.to})),x=>queryGo(route,x),'Apply');
   return heading(demos?'Shared demos':'Sales & products')+stack(details('Filter records',filters),demos?'':metrics(['Deals won',filtered.length],['Booked value','₹'+filtered.reduce((n,x)=>n+Number(x.details.price||0),0).toLocaleString('en-IN')]),
-  table(['Lead','Intern','Product','Date',...(demos?['Demo','Response','Review']:['Price','Annual maintenance'])],filtered.map(x=>[leadLink(x),esc(x.intern),esc(x.details.products?.join(', ')||x.details.product||'—'),date(x.details.closed||x.business_day),...(demos?[safeWeb(x.details.link),esc(x.details.note||'Awaiting response'),x.status==='pending'?form(field('status','Decision',{choices:['approved','rejected']})+field('reason','Reason'),post('milestone/'+x.milestone),'Review'):pill(x.status||'Recorded')]:[esc(x.details.price??'Unrecorded'),esc(x.details.amc??'—')])])),
+  table(['Lead','Intern','Product','Date',...(demos?['Demo','Response','Review']:['Price','Annual maintenance'])],filtered.map(x=>[leadLink(x),esc(x.intern),esc(x.details.products?.join(', ')||x.details.product||'—'),date(x.details.closed||x.business_day),...(demos?[safeWeb(x.details.link).replace(/>[^<]+<\/a>$/, '>Open demo</a>'),esc(x.details.note||'Awaiting response'),x.status==='pending'?form(field('status','Decision',{choices:['approved','rejected']})+field('reason','Reason'),post('milestone/'+x.milestone),'Review'):pill(x.status||'Recorded')]:[esc(x.details.price??'Unrecorded'),esc(x.details.amc??'—')])])),
   demos?'':details('Product catalog',names.map(x=>pill(x.name)).join(' ')+form(field('name','New product',{required:true}),post('product'),'Add product')));
 }
 async function notifications(){
@@ -250,7 +255,7 @@ async function notifications(){
   const [board,queue,inbox]=await Promise.all([api('target-board'),api('queue'),api('inbox')]);
   const tomorrow=new Date(Date.parse(board.day+'T00:00:00Z')+86400000).toISOString().slice(0,10);
   const hour=Number(new Intl.DateTimeFormat('en-GB',{hour:'2-digit',hourCycle:'h23',timeZone:'Asia/Kolkata'}).format(new Date()));
-  return heading('Notifications')+stack(panel("Today's target",table(['Intern','Qualified','Target','Points'],board.people.map(x=>[esc(x.name),esc(x.qualified),esc(x.target??(x.exact_day?x.configured_target:'Holiday or unassigned')),esc(x.points)]))),
+  return heading('Notifications')+stack(panel("Today's target",table(['Intern','Qualified','Target','Points'],board.people.map(x=>[esc(x.name),esc(x.qualified),esc(x.target??(x.exact_day?x.configured_target:'Holiday or unassigned')),esc(x.points)]))+(!admin&&board.people[0]?.target!=null?'<p>'+esc(board.people[0].qualified>=board.people[0].target?'Target met':(board.people[0].target-board.people[0].qualified)+' more to reach your target')+'</p>':'')),
     panel('Due now',queueTable(queue.filter(x=>['Overdue','Due Today'].includes(x.queue)))),
     hour>=17?panel('Tomorrow’s follow-ups',queueTable(queue.filter(x=>x.queue==='Upcoming'&&x.due_day===tomorrow))):'',
     inbox.assignments.length?panel('Assigned to you',table(['Lead','Assigned'],inbox.assignments.map(x=>[leadLink(x),date(x.created_at)]))):'',
