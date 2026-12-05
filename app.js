@@ -101,7 +101,7 @@ export async function fileData(file){
 export const profileFields={name:'Full name',email:'Company email',phone:'Mobile or WhatsApp',city:'City',upi:'UPI ID',
   bank:'Bank name',payee:'UPI account name',college:'College',course:'Course',year:'Year',languages:'Languages'};
 const standardPassword={type:'password',required:true,autocomplete:'new-password'};
-export const logoBlock=()=>`<div class="brand"><img class="${logo?'mark-logo':''}" src="${base}/${logo?'logo.webp':'favicon.svg'}" alt=""><div>LeadTrack<small>Vcretix Technology</small></div></div>`;
+export const logoBlock=()=>`<div class="brand"><img class="brand-wordmark" src="${base}/vcretix-white.png" alt="Vcretix Technology"><span>LeadTrack</span></div>`;
 const authFrame=html=>`<div class="auth"><aside class="auth-brand">${logoBlock()}<div class="tagline">You Dream. We Create.</div></aside><main class="auth-main" id="main"><div class="auth-inner">${html}</div></main></div>`;
 function auth(route){
   if(route==='/join'||route==='/recover'){
