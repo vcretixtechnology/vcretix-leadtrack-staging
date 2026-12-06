@@ -20,8 +20,17 @@ async function overview(){
     ...data.overdueForReview.map(row=>[row,'Overdue for reassignment review'])];
   const needs=`<div class="actions">${link('Pending reviews ('+data.tasks+')','/approvals')+link('Unassigned leads','/leads?quick=unassigned')+link('Overdue follow-ups','/queue?view=Overdue')}${link('Follow-up queue','/queue')}</div>`+
     (urgent.length?`<ul class="list">${urgent.map(([row,reason])=>`<li>${leadLink({...row,id:row.lead??row.id})} · ${esc(reason)}</li>`).join('')}</ul>`:'');
+  const attendance = data.performance.filter(person=>Array.isArray(person.work));
+  const attendancePanel = attendance.length ? panel('Intern attendance and lead generation',
+    '<p class="muted">One attendance day per successful sign-in date (IST). Lead totals use the original creator. Earlier sign-ins were not recorded.</p>'+
+    table(['Intern','Login days','Leads generated','Qualified / target','Points'],attendance.map(person=>[
+      esc(person.name),esc(person.loginDays),esc(person.leadsGenerated),esc(person.qualified+' / '+person.total),esc(person.points)
+    ]))+
+    attendance.map(person=>details(person.name+' · Daily breakdown',table(['Date (IST)','Sign-in','Leads generated','Qualified'],person.work.map(day=>[
+      esc(date(day.day)),day.signed_in?pill('Signed in'):'—',esc(day.generated),esc(person.days.find(row=>row.day===day.day)?.qualified??0)
+    ])))).join('')) : '';
   return heading('Overview','Lead operations and sales performance',link('Team targets','/targets')+link('Add lead','/add','primary'))+stack(
-    panel('Needs action',needs),panel('Team progress',table(['Intern','Qualified / target','Points','Overdue'],data.performance.map(x=>[link(x.name,'/performance?person='+x.id,'quiet'),esc(x.qualified+' / '+x.total),esc(x.points),esc(data.followup.filter(f=>f.assignee===x.id&&f.queue==='Overdue').length)]))),details('Reporting period',filters),
+    panel('Needs action',needs),panel('Team progress',table(['Intern','Qualified / target','Points','Overdue'],data.performance.map(x=>[link(x.name,'/performance?person='+x.id,'quiet'),esc(x.qualified+' / '+x.total),esc(x.points),esc(data.followup.filter(f=>f.assignee===x.id&&f.queue==='Overdue').length)]))),details('Reporting period',filters),attendancePanel,
     metrics(['New leads',data.newLeads],['Qualifying leads',data.qualified],['Target progress',sum('total')?sum('qualified')+'/'+sum('total'):'—',pct(sum('qualified'),sum('total'))],
       ['Outreach attempts',data.attempts],['Approved demos',award('demo')],['Approved meetings',award('meeting')],['Verified wins',award('won')],['Pending reviews',data.tasks]),
     details('More performance metrics',metrics(['Follow-ups due',data.followup.filter(x=>['Due Today','Overdue'].includes(x.queue)).length],['Completed follow-ups',data.followup.filter(x=>x.queue==='Completed').length],
