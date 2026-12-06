@@ -88,7 +88,7 @@ export const post=(route,map=x=>x,message='Saved.')=>async values=>{
 };
 export async function fileData(file){
   if(!file?.size)return undefined;
-  if(file.croppedPhoto)return file.croppedPhoto;
+  if(profileCrops.has(file))return profileCrops.get(file);
   if(file.size>4*1024*1024)throw new Error('Choose a file under 4 MB.');
   const raw=await new Promise((resolve,reject)=>{
     const reader=new FileReader();
@@ -143,24 +143,126 @@ function prepareInputs(){
   const preview=app.querySelector?.('[data-target-preview]');
   if(preview){const f=preview.closest('form'), show=()=>{preview.textContent=(f.elements.person.selectedOptions[0].textContent)+' · '+(f.elements.amount.value||'Exempt')+' · '+(f.elements.exact.value?'One day only':'Recurring weekdays')+' · '+f.elements.day.value;};f.oninput=f.onchange=show;show();}
 
-  for(const input of app.querySelectorAll?.('input[name=photo]')||[]){
-    const preview=document.createElement('img');preview.className='crop-preview';preview.hidden=true;
-    const zoom=document.createElement('input');zoom.type='range';zoom.min=1;zoom.max=3;zoom.step=.1;zoom.value=1;zoom.hidden=true;zoom.setAttribute('aria-label','Photo zoom');
-    input.after(preview,zoom);
-    let bitmap;
-    const draw=()=>{
-      if(!bitmap)return;
-      const canvas=document.createElement('canvas');canvas.width=canvas.height=384;
-      const side=Math.min(bitmap.width,bitmap.height)/Number(zoom.value);
-      canvas.getContext('2d').drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,384,384);
-      preview.src=canvas.toDataURL('image/jpeg',.9);
-      const file=input.files[0];
-      if(file)file.croppedPhoto={name:'profile.jpg',mime:'image/jpeg',data:preview.src.split(',')[1]};
-    };
-    input.onchange=async()=>{bitmap?.close();bitmap=null;preview.hidden=zoom.hidden=true;const file=input.files[0];if(!file)return;
-      try{const image=await createImageBitmap(file);if(input.files[0]!==file){image.close();return;}bitmap=image;preview.hidden=zoom.hidden=false;draw();}catch{notify('Photo preview unavailable.');}};
-    zoom.oninput=draw;
+  for (const input of app.querySelectorAll?.('input[name=photo]') || []) {
+    preparePhotoCrop(input);
   }
+}
+const profileCrops = new WeakMap();
+
+function preparePhotoCrop(input) {
+  const preview = document.createElement('canvas');
+  preview.className = 'photo-crop-preview';
+  preview.width = preview.height = 384;
+  preview.hidden = true;
+  preview.setAttribute('role', 'img');
+  preview.setAttribute('aria-label', 'Selected profile photo crop');
+  input.after(preview);
+
+  let selection = 0;
+  input.addEventListener('change', async () => {
+    const revision = ++selection;
+    const file = input.files[0];
+    preview.hidden = true;
+    input.setCustomValidity('');
+    if (!file) return;
+    input.setCustomValidity('Finish cropping the profile photo before saving.');
+
+    let photo;
+    try {
+      photo = await createImageBitmap(file);
+    } catch {
+      if (revision !== selection || !input.isConnected) return;
+      input.value = '';
+      input.setCustomValidity('');
+      notify('Choose a readable JPG, PNG or WebP photo.');
+      return;
+    }
+    if (revision !== selection || !input.isConnected) {
+      photo.close();
+      return;
+    }
+
+    const dialog = document.createElement('dialog');
+    dialog.className = 'action-dialog photo-crop';
+    dialog.setAttribute('aria-label', 'Crop profile photo');
+    dialog.innerHTML = `<h2>Crop profile photo</h2>
+      <p>Drag to reposition or use the arrow keys. Adjust the zoom below.</p>
+      <canvas width="384" height="384" tabindex="0" aria-label="Photo crop area"></canvas>
+      <label>Zoom <input type="range" min="1" max="5" step="0.01" value="1"></label>
+      <div class="actions">
+        <button class="button quiet" type="button" data-reset>Reset</button>
+        <button class="button" type="button" data-cancel>Cancel</button>
+        <button class="button primary" type="button" data-apply>Use photo</button>
+      </div>`;
+    const canvas = dialog.querySelector('canvas');
+    const context = canvas.getContext('2d');
+    const slider = dialog.querySelector('input');
+    let centerX = photo.width / 2;
+    let centerY = photo.height / 2;
+    let side;
+    let pointer;
+    let applied = false;
+    const paint = () => {
+      side = Math.min(photo.width, photo.height) / Number(slider.value);
+      centerX = Math.max(side / 2, Math.min(photo.width - side / 2, centerX));
+      centerY = Math.max(side / 2, Math.min(photo.height - side / 2, centerY));
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(photo, centerX - side / 2, centerY - side / 2, side, side,
+        0, 0, canvas.width, canvas.height);
+    };
+    slider.addEventListener('input', paint);
+    canvas.addEventListener('pointerdown', event => {
+      if (pointer || event.button !== 0) return;
+      canvas.setPointerCapture(event.pointerId);
+      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    });
+    canvas.addEventListener('pointermove', event => {
+      if (pointer?.id !== event.pointerId) return;
+      const ratio = side / canvas.getBoundingClientRect().width;
+      centerX -= (event.clientX - pointer.x) * ratio;
+      centerY -= (event.clientY - pointer.y) * ratio;
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+      paint();
+    });
+    canvas.addEventListener('lostpointercapture', () => { pointer = null; });
+    canvas.addEventListener('keydown', event => {
+      const motion = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+      if (!motion) return;
+      event.preventDefault();
+      const step = side * (event.shiftKey ? 0.12 : 0.035);
+      centerX -= motion[0] * step;
+      centerY -= motion[1] * step;
+      paint();
+    });
+    dialog.querySelector('[data-reset]').onclick = () => {
+      slider.value = 1;
+      centerX = photo.width / 2;
+      centerY = photo.height / 2;
+      paint();
+    };
+    dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
+    dialog.querySelector('[data-apply]').onclick = () => {
+      const data = canvas.toDataURL('image/jpeg', 0.9).split(',')[1];
+      profileCrops.set(file, { name: 'profile.jpg', mime: 'image/jpeg', data });
+      preview.getContext('2d').drawImage(canvas, 0, 0);
+      preview.hidden = false;
+      applied = true;
+      dialog.close();
+    };
+    dialog.addEventListener('close', () => {
+      photo.close();
+      if (!applied) input.value = '';
+      input.setCustomValidity('');
+      dialog.remove();
+      input.focus();
+    }, { once: true });
+    input.parentElement.after(dialog);
+    paint();
+    dialog.showModal();
+    canvas.focus();
+  });
 }
 function prepareLeadActions(){
   const panel=app.querySelector?.('.lead-actions');
@@ -287,7 +389,9 @@ app.addEventListener('submit',async event=>{
   submit.disabled=true;
   try{
     const callback=actions.get(form.dataset.form);
-    await callback(Object.fromEntries(new FormData(form)),form);
+    const values=Object.fromEntries(new FormData(form));
+    if(form.elements.photo)values.photo=form.elements.photo.files[0];
+    await callback(values,form);
   }catch(problem){
     error.textContent=problem.message;
     const match=problem.details?.match;

@@ -207,3 +207,29 @@ input::file-selector-button{border:0;border-radius:.5rem;padding:.45rem .8rem;ba
   .auth-logo { width: min(100%, 13rem); }
   .auth-main { padding-top: 2rem; }
 }
+
+.photo-crop {
+  width: min(calc(100% - 2rem), 29rem);
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+}
+.photo-crop h2, .photo-crop p { margin-bottom: .75rem; }
+.photo-crop canvas, .photo-crop-preview {
+  display: block;
+  aspect-ratio: 1;
+  height: auto;
+  border-radius: 50%;
+}
+.photo-crop canvas {
+  width: min(100%, 16rem, 45dvh);
+  margin: .75rem auto;
+  cursor: grab;
+  touch-action: none;
+  box-shadow: 0 0 0 3px #dcebea;
+}
+.photo-crop canvas:active { cursor: grabbing; }
+.photo-crop label { display: grid; gap: .25rem; margin: .75rem 0; }
+.photo-crop input[type="range"] { width: 100%; accent-color: #087f80; }
+.photo-crop .actions { justify-content: flex-end; }
+.photo-crop-preview { width: 4.5rem; margin-top: .5rem; }
+.photo-crop-preview[hidden] { display: none; }
