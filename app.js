@@ -102,7 +102,7 @@ export const profileFields={name:'Full name',email:'Company email',phone:'Mobile
   bank:'Bank name',payee:'UPI account name',college:'College',course:'Course',year:'Year',languages:'Languages'};
 const standardPassword={type:'password',required:true,autocomplete:'new-password'};
 export const logoBlock=()=>`<div class="brand"><img class="brand-wordmark" src="${base}/vcretix-white.png" alt="Vcretix Technology"><span>LeadTrack</span></div>`;
-const authFrame=html=>`<div class="auth"><aside class="auth-brand">${logoBlock()}<div class="tagline">You Dream. We Create.</div></aside><main class="auth-main" id="main"><div class="auth-inner">${html}</div></main></div>`;
+const authFrame=html=>`<div class="auth"><main class="auth-main" id="main"><div class="auth-inner">${html}</div></main><aside class="auth-brand" aria-label="Vcretix branding"><img class="auth-logo" src="${base}/vcretix-white.png" width="1636" height="961" alt="Vcretix Technology"><p class="tagline">You Dream. We Create.</p></aside></div>`;
 function auth(route){
   if(route==='/join'||route==='/recover'){
     const recover=route==='/recover';

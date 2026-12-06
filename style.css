@@ -180,3 +180,30 @@ input::file-selector-button{border:0;border-radius:.5rem;padding:.45rem .8rem;ba
 .mobile-tabs{display:none}@media(max-width:750px){.mobile-tabs{position:fixed;display:flex;justify-content:space-evenly;bottom:0;left:0;right:0;background:white;z-index:2;padding:.4rem 0 max(.4rem,env(safe-area-inset-bottom));border-top:1px solid var(--border)}.mobile-tabs .button{padding:.5rem;font-size:.78rem}.content{padding-bottom:5rem}}
 .brand img.brand-wordmark{width:6rem;height:auto;max-width:45%;object-fit:contain;background:#132b3e;border-radius:.4rem}
 .sidebar .brand-wordmark,.auth-brand .brand-wordmark{background:transparent}
+
+.auth {
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+}
+.auth-brand {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 1.5rem;
+  text-align: center;
+}
+.auth-logo {
+  display: block;
+  width: min(100%, 45rem);
+  height: auto;
+}
+.auth-brand .tagline {
+  max-width: none;
+  font-size: clamp(1rem, 1.8vw, 1.65rem);
+  letter-spacing: -.025em;
+}
+@media(max-width: 660px) {
+  .auth { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .auth-brand { grid-row: 1; padding: 1rem; }
+  .auth-logo { width: min(100%, 13rem); }
+  .auth-main { padding-top: 2rem; }
+}
