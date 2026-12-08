@@ -3,6 +3,7 @@ import { appUrl,routeSearch, downloadApi,api,base,today,user,params,esc,leadLink
 import {adminViews} from './admin.js';
 
 export const stages=['New','Contacted','Interested','Demo Sent','Meeting Booked','Won','Lost'];
+const interestBadge=value=>interests.includes(value)?`<span class="pill" data-interest="${esc(value)}">${esc(value)}</span>`:pill(value);
 const interests=['Not yet known','Hot','Warm','Cold','Not interested'];
 export const peopleOptions=(people,label='All interns')=>[['',label],...people.map(x=>[x.id,x.name])];
 const outcomes={Call:['Answered and spoke','No answer','Switched off','Not reachable','Callback requested','Wrong number'],
@@ -58,14 +59,14 @@ const leadCards=rows=>`<div class="lead-cards">${rows.map(row=>{
   if(row.restricted)return `<article class="lead-card"><strong>Restricted match</strong><small>${esc(row.assignee||'Owned by another intern')}</small></article>`;
   const id=Number(row.lead??row.id),num=String(row.whatsapp||row.phone||'').replace(/\D/g,''),intl=num.length===10?'91'+num:num;
   const late=row.next_due&&String(row.next_due).slice(0,10)<today();
-  return `<article class="lead-card${late?' late':''}"><div class="lead-card-top">${leadLink(row)}${pill(row.interest||row.stage)}</div>`+
+  return `<article class="lead-card${late?' late':''}"><div class="lead-card-top">${leadLink(row)}${interestBadge(row.interest||row.stage)}</div>`+
     `<small>${esc([row.area,row.city].filter(Boolean).join(', ')||'No location')} · ${esc(row.stage)}</small>`+
     `<small>${row.next_due?(late?'Overdue · ':'Next · ')+esc(date(row.next_due)):'No follow-up set'}</small>`+
     `<div class="actions">${intl?`<a class="button small" href="tel:+${esc(intl)}">Call</a>`:''}<a class="button small primary" data-route href="${esc(appUrl('/leads/'+id))}">Open</a></div></article>`;}).join('')}</div>`;
 function leadTable(rows){
   const tbl=table(['Business','Location','Stage','Interest or last outreach','Assignee','First contact','Next follow-up'],rows.map(row=>row.restricted?
     ['Restricted match','—',pill(row.stage),esc(date(row.lastContact)),esc(row.assignee||'—'),esc(date(row.nextFollowup))]:
-    [leadLink(row),esc([row.area,row.city].filter(Boolean).join(', ')),pill(row.stage),pill(row.interest),esc(row.assigned_name||'Unassigned'),row.first_contact?esc(date(row.first_contact)):'Not contacted',esc(date(row.next_due))]),'No matching lead.');
+    [leadLink(row),esc([row.area,row.city].filter(Boolean).join(', ')),pill(row.stage),interestBadge(row.interest),esc(row.assigned_name||'Unassigned'),row.first_contact?esc(date(row.first_contact)):'Not contacted',esc(date(row.next_due))]),'No matching lead.');
   return rows.length?'<div class="lead-list">'+tbl+leadCards(rows)+'</div>':tbl;
 }
 async function leadList(shared=false){
@@ -259,7 +260,7 @@ async function detailView(id){
     history:stack(history),
     manage:stack(admin)
   };
-  const status='<div class="actions record-status">'+pill(lead.stage,true)+pill(lead.interest)+(lead.complete?'':pill('Details missing'))+(lead.review_state==='clear'?'':pill('Possible duplicate'))+(user.role==='admin'?'<button type="button" class="button danger" data-delete-lead="'+Number(id)+'" data-brand="'+esc(lead.brand)+'">Delete lead</button>':'')+'</div>';
+  const status='<div class="actions record-status">'+pill(lead.stage,true)+interestBadge(lead.interest)+(lead.complete?'':pill('Details missing'))+(lead.review_state==='clear'?'':pill('Possible duplicate'))+(user.role==='admin'?'<button type="button" class="button danger" data-delete-lead="'+Number(id)+'" data-brand="'+esc(lead.brand)+'">Delete lead</button>':'')+'</div>';
   return heading(lead.brand,[lead.niche,lead.city].filter(Boolean).join(' · '))+stack(status,progressBar,nextStep,tabNav,content[active]);
 
 }
