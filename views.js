@@ -152,9 +152,12 @@ async function detailView(id){
     '<p class="step-title">3. Add a short note</p>'+field('note','What did they say?',{type:'textarea',required:true,full:true})+
     '<input type="hidden" name="occurred" value="">'+
     details('Used WhatsApp, email or met in person? Change method','<label class="field">Method<select name="method">'+select(Object.keys(outcomes),'Call')+'</select></label>')+
-    '<p class="step-title">4. When is the next follow-up?</p>'+(current?field('plan','Current follow-up',{choices:[['done','Mark done and set the next one'],['keep','Keep the scheduled follow-up'],['move','Reschedule']]})+
-        '<fieldset data-plan-fields><legend>Next follow-up</legend>'+next()+field('reason','Reason (optional)')+'</fieldset>':next()),
-    values=>({...values,complete:values.plan==='done'}));
+    '<p class="step-title">4. Follow-up (optional)</p>'+
+    field('plan','Follow-up plan',{choices:current?[
+      ['keep','Keep the scheduled follow-up'],['done','Mark done'],['done-next','Mark done and schedule another'],['move','Reschedule']
+    ]:[['keep','No follow-up'],['new','Schedule a follow-up']],'value':'keep'})+
+    '<fieldset data-plan-fields hidden disabled><legend>Next follow-up</legend>'+next()+'</fieldset>',
+    values=>({...values,complete:['done','done-next'].includes(values.plan)}));
   const operations=['Won','Lost'].includes(lead.stage)?
     details('Reopen lead',actionForm(lead,'reopen','Reopen lead',next()+field('reason','Reopening reason',{required:true}))):
     details('Log result',outreach)+
@@ -229,7 +232,7 @@ async function detailView(id){
   const checks=[['Owner name',lead.owner],['Phone',lead.phone||lead.whatsapp],['City',lead.city],['Niche',lead.niche],['Source',lead.source],['Product of interest',lead.product],['Website status',lead.website_state&&lead.website_state!=='Unknown'?lead.website_state:lead.website]];
   const missing=checks.filter(([,x])=>!x).map(([n])=>n);
   const checklist=missing.length?panel('Lead details: '+(checks.length-missing.length)+' of '+checks.length+' added','<p>Still missing: '+missing.map(esc).join(', ')+'.</p>'+link('Add missing details','/leads/'+id+'?tab=contact','small')):'';
-  const nextStep=!['Won','Lost'].includes(lead.stage)?panel('Next step',(current?`<strong class="next-action">${esc(current.action)}</strong><p>${esc(date(current.due_day))} ${esc(current.due_time)} IST</p>`:'<p>No follow-up yet. Log a result to set one.</p>')+'<div class="actions">'+shortcuts+link('Log result','/leads/'+id+'?action=outreach','primary')+'</div>'):'';
+  const nextStep=!['Won','Lost'].includes(lead.stage)?panel('Next step',(current?`<strong class="next-action">${esc(current.action)}</strong><p>${esc(date(current.due_day))} ${esc(current.due_time)} IST</p>`:'<p>No follow-up scheduled.</p>')+'<div class="actions">'+shortcuts+link('Log result','/leads/'+id+'?action=outreach','primary')+'</div>'):'';
   const content={
     summary:stack(metrics(['First contact',first?date(first.business_day):'Not contacted'],['Product',lead.product||'Undecided'],...(lead.stage==='Won'&&activities.find(x=>x.kind==='won')?.details.price?[['Agreed price','₹'+activities.find(x=>x.kind==='won').details.price]]:[])),actionPicker,appointment,demoLink,checklist),
     contact:stack(panel('Contact & pitch',info(fieldsDisplay.filter(([,value])=>value))),details('Edit lead details',await leadForm(lead),missing.length>0)),
@@ -252,10 +255,10 @@ async function performanceView(){
     field('to','Through (IST)',{type:'date',value:values.to??model.days.at(-1)?.day})),x=>queryGo('/performance',{...x,person:values.person}),'Apply dates');
   const sum=k=>model.activity.reduce((n,x)=>n+Number(x[k]||0),0);
   const due=sum('due'),done=sum('done'),overdue=sum('overdue'),attempts=sum('attempts');
-  const score=perfScore({qualified:model.qualified,total:model.total,done,due,overdue}),[label,tone]=grade(score);
+  const score=perfScore({qualified:model.targetCredit??model.qualified,total:model.total,done,due,overdue}),[label,tone]=grade(score);
   const counted=model.days.filter(x=>x.target!==null);
   let streak=0;for(const x of [...counted].reverse()){if(x.qualified>=x.target)streak++;else break;}
-  const left=Math.max(0,model.total-model.qualified);
+  const left=Math.max(0,model.total-(model.targetCredit??model.qualified));
   const tip=overdue?`Clear your ${overdue} overdue follow-up${overdue>1?'s':''} first. It is the fastest way to raise your score.`:
     left?`${left} more qualifying conversation${left>1?'s':''} to hit your target.`:'Target met. Keep your streak going.';
   const bars=counted.slice(-14).map(x=>{const pctDay=x.target?Math.min(100,Math.round(x.qualified/x.target*100)):(x.qualified?100:0);
@@ -263,7 +266,7 @@ async function performanceView(){
   const ring=`<div class="score-ring ${tone}"><svg viewBox="0 0 120 120" role="img" aria-label="Performance score ${score} out of 100"><circle cx="60" cy="60" r="52"/><circle class="arc" cx="60" cy="60" r="52" style="--len:${(score*3.267).toFixed(1)}"/></svg><div><strong class="count">${score}</strong><small>out of 100</small></div></div>`;
   return heading(values.person?'Intern performance':'My performance','Your score combines target completion (60%) and follow-up discipline (40%).',link('Leaderboard','/leaderboard'))+stack(
     `<section class="perf-hero panel">${ring}<div><h2>${esc(label)}</h2><p>${esc(tip)}</p></div></section>`,
-    metrics(['Target completion',pct(model.qualified,model.total)],['Follow-ups done',pct(done,due)],['Net points',model.points],['Day streak',streak+(streak===1?' day':' days')]),
+    metrics(['Target completion',pct(model.targetCredit??model.qualified,model.total)],['Follow-ups done',pct(done,due)],['Net points',model.points],['Day streak',streak+(streak===1?' day':' days')]),
     metrics(['Qualifying leads',model.qualified],['Outreach attempts',attempts],['Overdue',overdue],['Missed days',model.days.filter(x=>x.missed&&!x.waiver).length]),
     panel('Last 14 target days',bars?`<div class="bars">${bars}</div><p class="muted">Green = target met · Red = missed · Height = share of daily target.</p>`:empty('No target days in this period.')),
     details('Change reporting dates',filters),
@@ -316,7 +319,7 @@ document.addEventListener('change',event=>{
   if(event.target.name==='existing_state'){event.target.form.querySelector('[data-existing]').hidden=event.target.value!=='Yes';}
   if(event.target.name==='plan'){
     const fields=event.target.form.querySelector('[data-plan-fields]');
-    fields.hidden=fields.disabled=event.target.value==='keep';
+    fields.hidden=fields.disabled=!['new','move','done-next'].includes(event.target.value);
   }
   if(event.target.name==='outcome'&&event.target.type==='radio'){
     const act=event.target.form.elements.action;
