@@ -1,0 +1,77 @@
+/* Dashboard hierarchy and asynchronous navigation */
+#app[aria-busy="true"]::before {
+  content: "";
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 38%;
+  height: 4px;
+  background: #699c47;
+  z-index: 50;
+  pointer-events: none;
+  animation: workspace-loading 1.25s ease-in-out infinite;
+}
+@keyframes workspace-loading {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(265%); }
+}
+.boot::before {
+  content: "";
+  width: 2rem;
+  height: 2rem;
+  margin: 0 auto .75rem;
+  border: 3px solid #dae8d3;
+  border-top-color: #476e36;
+  border-radius: 50%;
+  animation: spin .85s linear infinite;
+}
+.layout { background: #f6f7f4; }
+.content { width: 100%; }
+.content:has(.daily-progress), .content:has(.overview-priorities) { max-width: 1380px; }
+.content:has(.daily-progress) .pagehead, .content:has(.overview-priorities) .pagehead {
+  align-items: center;
+  border: 0;
+  padding-bottom: 0;
+  margin-bottom: 1.4rem;
+}
+.daily-progress .panel, .overview-priorities > .panel, .intern-priorities > .panel {
+  border-radius: 1rem;
+  padding: clamp(1rem, 2vw, 1.65rem);
+}
+.daily-progress .panel:first-child {
+  background: linear-gradient(115deg, #192119 60%, #2f472e);
+  color: white;
+  border: 0;
+}
+.daily-progress .panel:first-child :is(p,small) { color: #d3e6cd; }
+.daily-progress .panel:first-child progress { accent-color: #b8e49f; }
+.daily-progress .stat-value { font-size: clamp(2rem, 3.6vw, 3.6rem); line-height: 1.1; }
+.intern-priorities .compact-ranking td:last-child { font-weight: 750; }
+.compact-ranking tbody tr:first-child { background: #eff7e9; }
+.content:has(.overview-priorities) .metrics {
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+}
+.content:has(.overview-priorities) .metrics .metric {
+  border: 0;
+  border-radius: 0;
+  box-shadow: inset -1px -1px var(--border);
+  background: #fafbf9;
+  padding: 1rem;
+}
+.content:has(.overview-priorities) .metrics .metric:first-child {
+  background: #e2f1d9;
+}
+.overview-priorities .list { margin-top: 1rem; }
+.task-list li { align-items: center; }
+.sidebar nav a { min-height: 2.45rem; }
+@media (max-width: 740px) {
+  .content:has(.overview-priorities) .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .content:has(.daily-progress) .pagehead, .content:has(.overview-priorities) .pagehead { align-items: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #app[aria-busy="true"]::before { width: 100%; animation: none; }
+  .boot::before { animation: none; }
+}
