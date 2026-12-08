@@ -127,12 +127,31 @@ async function meView(){
 const next=(required=true)=>presets+fields(field('day','Next follow-up date (IST)',{type:'date',required}),field('time','Time (optional, IST)',{type:'time'}),field('action','Next action',{required}));
 const evidence=()=>field('file','Private evidence',{type:'file',accept:'image/png,image/jpeg,image/webp,application/pdf'});
 const convertEvidence=async values=>({...values,file:await fileData(values.file)});
+function showLostAnimation(){
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches || !Element.prototype.animate)return;
+  for(const [index,left] of [12,27,41,58,72,87].entries()){
+    const emoji=document.createElement('span');
+    emoji.textContent=index%2===0?'😔':'😢';
+    emoji.setAttribute('aria-hidden','true');
+    Object.assign(emoji.style,{position:'fixed',top:'-3rem',left:`${left}%`,fontSize:'2rem',pointerEvents:'none',zIndex:'1100'});
+    document.body.append(emoji);
+    const fall=emoji.animate([
+      {transform:'translateY(0)',opacity:0},
+      {opacity:0.9,offset:0.15},
+      {opacity:0.9,offset:0.65},
+      {transform:`translateY(${Math.min(window.innerHeight*0.55,500)+48}px) rotate(${index%2===0?-18:18}deg)`,opacity:0}
+    ],{duration:1050,delay:index*65,easing:'ease-in'});
+    fall.finished.then(()=>emoji.remove(),()=>emoji.remove());
+  }
+}
 function actionForm(lead,type,label,inputs,transform=x=>x){
   return form(inputs,async (values,element)=>{
     const requestKey=element.dataset.requestKey ||= crypto.randomUUID();
-    await api('leads/'+lead.id+'/action',{...await transform(values),type,requestKey});
-    notify('Lead activity saved.');
+    const result=await api('leads/'+lead.id+'/action',{...await transform(values),type,requestKey});
+    const lost=result.stage==='Lost'&&lead.stage!=='Lost';
+    notify(lost?'Lead marked as lost.':'Lead activity saved.');
     await reload();
+    if(lost)showLostAnimation();
   },label);
 }
 async function detailView(id){
@@ -152,11 +171,12 @@ async function detailView(id){
     '<p class="step-title">3. Add a short note</p>'+field('note','What did they say?',{type:'textarea',required:true,full:true})+
     '<input type="hidden" name="occurred" value="">'+
     details('Used WhatsApp, email or met in person? Change method','<label class="field">Method<select name="method">'+select(Object.keys(outcomes),'Call')+'</select></label>')+
-    '<p class="step-title">4. Follow-up (optional)</p>'+
+    `<p class="muted" data-lost-note role="status"${lead.interest==='Not interested'?'':' hidden'}>Saving marks this lead as Lost${current?' and cancels the open follow-up':''}.</p>`+
+    `<fieldset data-followup-plan${lead.interest==='Not interested'?' hidden disabled':''}><legend>Follow-up (optional)</legend>`+
     field('plan','Follow-up plan',{choices:current?[
       ['keep','Keep the scheduled follow-up'],['done','Mark done'],['done-next','Mark done and schedule another'],['move','Reschedule']
     ]:[['keep','No follow-up'],['new','Schedule a follow-up']],'value':'keep'})+
-    '<fieldset data-plan-fields hidden disabled><legend>Next follow-up</legend>'+next()+'</fieldset>',
+    '<fieldset data-plan-fields hidden disabled><legend>Next follow-up</legend>'+next()+'</fieldset></fieldset>',
     values=>({...values,complete:['done','done-next'].includes(values.plan)}));
   const operations=['Won','Lost'].includes(lead.stage)?
     details('Reopen lead',actionForm(lead,'reopen','Reopen lead',next()+field('reason','Reopening reason',{required:true}))):
@@ -315,6 +335,14 @@ async function accountView(){
       },'Update password')));
 }
 document.addEventListener('change',event=>{
+  if(event.target.name==='interest'){
+    const plan=event.target.form?.querySelector('[data-followup-plan]');
+    if(plan){
+      const lost=event.target.value==='Not interested';
+      plan.hidden=plan.disabled=lost;
+      event.target.form.querySelector('[data-lost-note]').hidden=!lost;
+    }
+  }
   if(event.target.name==='mode'){const place=event.target.form.elements.place;place.closest('label').hidden=event.target.value==='Phone';place.required=event.target.value!=='Phone';place.placeholder=event.target.value==='Online'?'https://':'Venue or address';}
   if(event.target.name==='existing_state'){event.target.form.querySelector('[data-existing]').hidden=event.target.value!=='Yes';}
   if(event.target.name==='plan'){
