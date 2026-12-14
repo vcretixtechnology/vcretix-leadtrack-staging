@@ -22,16 +22,51 @@ function queueTable(rows){
     leadLink(row),esc(date(row.due_day)+(row.due_time?' · '+row.due_time:'')),esc(row.action),pill(row.queue,row.queue==='Overdue'),...(admin?[esc(row.intern)]:[])
   ]),'No follow-ups in this view.');
 }
+// Target credit is separate from the points ledger and conversation counts.
+function generatedOn(person,day) {
+  return person.work?.find(row=>row.day===day)?.generated ??
+    person.days?.find(row=>row.day===day)?.generated;
+}
+async function leadDays(person,from,to,creator) {
+  if (Array.isArray(person.work)) return new Map(person.work.map(x=>[x.day,Number(x.generated)]));
+  if (user.role==='admin') {
+    const data=await api('overview?'+new URLSearchParams({from,to,assignee:creator}));
+    const intern=data.performance.find(x=>String(x.id)===String(creator));
+    if (intern?.work) return new Map(intern.work.map(x=>[x.day,Number(x.generated)]));
+  }
+  const rows=await api('leads?'+new URLSearchParams({from,to}));
+  const days=new Map(), seen=new Set();
+  for (const row of rows) {
+    if(row.restricted || row.deleted_at || row.merged_into || row.duplicate_of || row.review_state==='duplicate') continue;
+    const owner=row.created_by??row.creator_id??row.created_by_id;
+    if(owner!=null && String(owner)!==String(creator)) continue;
+    if(!row.created_at || row.id==null || owner==null) return null;
+    const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kolkata'}).format(new Date(row.created_at));
+    if(day<from || day>to || seen.has(row.id)) continue;
+    seen.add(row.id);
+    days.set(day,(days.get(day)??0)+1);
+  }
+  return days;
+}
+async function dailyCount(model) {
+  if(model.leadsGenerated!=null) return model.leadsGenerated;
+  const stats=await api('performance?from='+model.day+'&to='+model.day).catch(()=>null);
+  const count=stats && (generatedOn(stats,model.day)??stats.leadsGenerated);
+  if(count!=null) return count;
+  const days=await leadDays({},model.day,model.day,user.id).catch(()=>null);
+  return days ? days.get(model.day)??0 : null;
+}
 async function todayView(){
   const [model,ranking]=await Promise.all([api('today'),api('leaderboard?period=weekly').catch(()=>null)]);
   const reportRoute='/performance?from='+model.day+'&to='+model.day;
   const target=model.target;
-  const remaining=target===null?null:Math.max(0,target-model.qualified);
-  const targetNote=target===null?(model.holiday?(model.weekend?'Weekend holiday':'Company holiday'):'No target assigned today'):
+  const created=await dailyCount(model);
+  const remaining=target===null?null:Math.max(0,target-created);
+  const targetNote=created===null?'Lead count unavailable':target===null?(model.holiday?(model.weekend?'Weekend holiday':'Company holiday'):'No target assigned today'):
     remaining===0?'Daily target met':remaining+' more to reach your target';
-  const progress=target>0?`<progress aria-label="Daily qualifying lead target" max="${Number(target)}" value="${Math.min(model.qualified,target)}"></progress>`:'';
+  const progress=target>0 && created!==null?`<progress aria-label="Daily lead target" max="${Number(target)}" value="${Math.min(created,target)}"></progress>`:'';
   const pointCard=panel("Today's points",`<strong class="stat-value">${esc(model.points??'Unavailable')}</strong><p>Net points earned today</p><small>${esc(model.awaiting??0)} awaiting review</small>`+link('View points history',reportRoute,'small'));
-  const targetCard=panel("Daily lead target",`<strong class="stat-value">${target===null && model.scheduledGoal==null?'No target due':esc(model.qualified)+' / '+esc(target??model.scheduledGoal)}</strong>${progress}<p>${esc(targetNote)}${model.holiday && model.scheduledGoal!=null?' · Scheduled goal, no missed-target deduction':''}</p>`+
+  const targetCard=panel("Daily lead target",`<strong class="stat-value">${target===null && model.scheduledGoal==null?'No target due':esc(created??'—')+' / '+esc(target??model.scheduledGoal)}</strong>${progress}<p>${esc(targetNote)}${model.holiday && model.scheduledGoal!=null?' · Scheduled goal, no missed-target deduction':''}</p>`+
     (target===null?`<small>Weekday target · ${esc(model.weekdayTarget??'Unassigned')} &nbsp; | &nbsp; Qualified today · ${esc(model.qualified)}</small>`:''));
   const tasks=model.items.filter(x=>x.queue==='Overdue'||x.queue==='Due Today');
   const nextTask=tasks[0];
@@ -45,7 +80,7 @@ async function todayView(){
   return heading('Today',date(model.day)+' (IST)',link('My leads','/leads')+link('Add lead','/add','primary'))+stack(
     '<div class="daily-progress">'+targetCard+pointCard+'</div>',
     '<div class="intern-priorities">'+panel('Next follow-ups',list?'<div class="next-task"><div><span class="muted">Next to contact</span>'+leadLink(nextTask)+'</div>'+nextLinks+'</div><ul class="task-list">'+list+'</ul>'+link('All follow-ups','/queue'):empty('You’re caught up. Open a lead to record outreach.')+link('My leads','/leads'))+rankingPanel+'</div>',
-    details('How do I earn credit?', '<p>Complete the lead details and log a call where you spoke, a client reply, or an in-person conversation. The first qualifying conversation counts toward the original lead owner’s target once the lead clears duplicate review.</p><p>Approved milestones appear in your points history. Open a lead to check its verification status.</p>'),
+    details('How do I earn credit?', '<p>Each new, unique lead counts toward its creator’s daily target. Conversation credit and points are tracked separately.</p><p>Approved milestones appear in your points history. Open a lead to check its verification status.</p>'),
     reminders?details('Reminders ('+model.alerts.length+')',reminders):'');
 }
 async function queueView(){
@@ -122,7 +157,7 @@ function quickForm(){
 }
 async function meView(){
   const day=await api('today');
-  return heading('Me',user.name)+stack(metrics(['Points today',day.points],['Counts toward target today',day.qualified],['Open follow-ups',day.items.filter(x=>x.status==='open').length]),
+  return heading('Me',user.name)+stack(metrics(['Points today',day.points],['Leads added today',await dailyCount(day)??'—'],['Open follow-ups',day.items.filter(x=>x.status==='open').length]),
     '<div class="menu-list">'+[['Follow-ups','/queue'],['My performance dashboard','/performance'],['Leaderboard','/leaderboard'],['My profile','/profile'],['Account settings','/account']].map(([l,u])=>link(l,u)).join('')+'</div>');
 }
 const next=(required=true)=>presets+fields(field('day','Next follow-up date (IST)',{type:'date',required}),field('time','Time (optional, IST)',{type:'time'}),field('action','Next action',{required}));
@@ -276,23 +311,30 @@ async function performanceView(){
     field('to','Through (IST)',{type:'date',value:values.to??model.days.at(-1)?.day})),x=>queryGo('/performance',{...x,person:values.person}),'Apply dates');
   const sum=k=>model.activity.reduce((n,x)=>n+Number(x[k]||0),0);
   const due=sum('due'),done=sum('done'),overdue=sum('overdue'),attempts=sum('attempts');
-  const score=perfScore({qualified:model.targetCredit??model.qualified,total:model.total,done,due,overdue}),[label,tone]=grade(score);
-  const counted=model.days.filter(x=>x.target!==null);
-  let streak=0;for(const x of [...counted].reverse()){if(x.qualified>=x.target)streak++;else break;}
-  const left=Math.max(0,model.total-(model.targetCredit??model.qualified));
+  const generated=await leadDays(model,model.days[0]?.day??today(),model.days.at(-1)?.day??today(),values.person??user.id).catch(()=>null);
+  if(generated===null) return heading('Performance')+stack(filters,empty('Lead counts unavailable.'),metrics(['Net points',model.points],['Qualifying leads',model.qualified]),panel('Points ledger',table(['Day','Event','Points'],model.ledger.map(x=>[esc(date(x.day)),esc(x.kind),esc(x.amount)]))));
+  const days=model.days.map(row=>{
+    const added=generated.get(row.day)??0;
+    return {...row,added,missed:row.target!=null && row.day<today() && added<row.target};
+  });
+  const credit=days.reduce((sum,row)=>sum+Math.min(row.added,row.target??0),0);
+  const score=perfScore({qualified:credit,total:model.total,done,due,overdue}),[label,tone]=grade(score);
+  const counted=days.filter(x=>x.target!==null);
+  let streak=0;for(const x of [...counted].reverse()){if(x.added>=x.target)streak++;else break;}
+  const left=Math.max(0,model.total-(credit));
   const tip=overdue?`Clear your ${overdue} overdue follow-up${overdue>1?'s':''} first. It is the fastest way to raise your score.`:
-    left?`${left} more qualifying conversation${left>1?'s':''} to hit your target.`:'Target met. Keep your streak going.';
-  const bars=counted.slice(-14).map(x=>{const pctDay=x.target?Math.min(100,Math.round(x.qualified/x.target*100)):(x.qualified?100:0);
-    return `<div class="bar ${x.qualified>=x.target?'met':x.missed&&!x.waiver?'missed':''}" title="${esc(date(x.day)+': '+x.qualified+' of '+x.target)}"><i style="height:${Math.max(4,pctDay)}%"></i><small>${esc(date(x.day).split(' ')[0])}</small></div>`;}).join('');
+    left?`${left} more lead${left>1?'s':''} to hit your target.`:'Target met. Keep your streak going.';
+  const bars=counted.slice(-14).map(x=>{const pctDay=x.target?Math.min(100,Math.round(x.added/x.target*100)):(x.added?100:0);
+    return `<div class="bar ${x.added>=x.target?'met':x.missed&&!x.waiver?'missed':''}" title="${esc(date(x.day)+': '+x.added+' of '+x.target)}"><i style="height:${Math.max(4,pctDay)}%"></i><small>${esc(date(x.day).split(' ')[0])}</small></div>`;}).join('');
   const ring=`<div class="score-ring ${tone}"><svg viewBox="0 0 120 120" role="img" aria-label="Performance score ${score} out of 100"><circle cx="60" cy="60" r="52"/><circle class="arc" cx="60" cy="60" r="52" style="--len:${(score*3.267).toFixed(1)}"/></svg><div><strong class="count">${score}</strong><small>out of 100</small></div></div>`;
   return heading(values.person?'Intern performance':'My performance','Your score combines target completion (60%) and follow-up discipline (40%).',link('Leaderboard','/leaderboard'))+stack(
     `<section class="perf-hero panel">${ring}<div><h2>${esc(label)}</h2><p>${esc(tip)}</p></div></section>`,
-    metrics(['Target completion',pct(model.targetCredit??model.qualified,model.total)],['Follow-ups done',pct(done,due)],['Net points',model.points],['Day streak',streak+(streak===1?' day':' days')]),
-    metrics(['Qualifying leads',model.qualified],['Outreach attempts',attempts],['Overdue',overdue],['Missed days',model.days.filter(x=>x.missed&&!x.waiver).length]),
+    metrics(['Target completion',pct(credit,model.total)],['Follow-ups done',pct(done,due)],['Net points',model.points],['Day streak',streak+(streak===1?' day':' days')]),
+    metrics(['Qualifying leads',model.qualified],['Outreach attempts',attempts],['Overdue',overdue],['Missed days',days.filter(x=>x.missed&&!x.waiver).length]),
     panel('Last 14 target days',bars?`<div class="bars">${bars}</div><p class="muted">Green = target met · Red = missed · Height = share of daily target.</p>`:empty('No target days in this period.')),
     details('Change reporting dates',filters),
-    details('Daily targets',table(['Day','Qualifying','Target','Result'],model.days.map(x=>[esc(date(x.day)),esc(x.qualified),esc(x.target??'—'),
-      x.target===null?'—':pill(x.waiver?'Waived':x.missed?'Missed':x.qualified>=x.target?'Met':'In progress',x.missed&&!x.waiver)]))),
+    details('Daily targets',table(['Day','Leads added','Target','Result'],days.map(x=>[esc(date(x.day)),esc(x.added),esc(x.target??'—'),
+      x.target===null?'—':pill(x.waiver?'Waived':x.missed?'Missed':x.added>=x.target?'Met':'In progress',x.missed&&!x.waiver)]))),
     details('Points ledger',table(['Day','Event','Points','Recorded'],model.ledger.map(x=>[esc(date(x.day)),esc(x.kind+(x.reversal?' reversal':'')),esc(x.amount),esc(date(x.created_at))]))),
     details('Waiting for admin check',table(['Day','Milestone','Status','Reason'],model.pending.map(x=>[esc(date(x.day)),esc(x.kind),pill(x.status),esc(x.reason)]))),
     details('Daily activity',table(['Day','Attempts','Due','Done','Overdue'],model.activity.map(x=>[esc(date(x.day)),esc(x.attempts),esc(x.due),esc(x.done),esc(x.overdue)]))));
@@ -317,7 +359,7 @@ async function profileView(){
   return heading('My profile')+stack(
     `<section class="profile-hero"><div class="portrait" aria-label="Profile photo">${esc(initials)}${user.profile.photo?`<img data-portrait="${Number(user.profile.photo)}" alt="Your profile photo" hidden>`:''}</div><div><h2>${esc(user.name)}</h2><p>${esc(user.profile.position||'Business Development Intern')} · ${esc(user.email)}</p>${pill(user.status)}</div></section>`,
     panel('Personal details',info(['phone','city','college','course','year','languages'].filter(k=>user.profile[k]).map(k=>[profileFields[k],esc(user.profile[k])]))),
-    metrics(['Points today',day.points],['Counts toward target today',day.qualified],['Open follow-ups',day.items.filter(x=>x.status==='open').length]),link('Account settings','/account'));
+    metrics(['Points today',day.points],['Leads added today',await dailyCount(day)??'—'],['Open follow-ups',day.items.filter(x=>x.status==='open').length]),link('Account settings','/account'));
 }
 async function accountView(){
   const requests=await api('my-requests');
@@ -392,7 +434,10 @@ async function notifications(){
   const [board,queue,inbox]=await Promise.all([api('target-board'),api('queue'),api('inbox')]);
   const tomorrow=new Date(Date.parse(board.day+'T00:00:00Z')+86400000).toISOString().slice(0,10);
   const hour=Number(new Intl.DateTimeFormat('en-GB',{hour:'2-digit',hourCycle:'h23',timeZone:'Asia/Kolkata'}).format(new Date()));
-  return heading('Notifications')+stack(panel("Today's target",table(['Intern','Qualified','Target','Points'],board.people.map(x=>[esc(x.name),esc(x.qualified),esc(x.target??(x.exact_day?x.configured_target:'Holiday or unassigned')),esc(x.points)]))+(!admin&&board.people[0]?.target!=null?'<p>'+esc(board.people[0].qualified>=board.people[0].target?'Target met':(board.people[0].target-board.people[0].qualified)+' more to reach your target')+'</p>':'')),
+  const team=admin?await api('overview?from='+board.day+'&to='+board.day).catch(()=>null):null;
+  const mine=admin?null:await dailyCount(board);
+  const added=x=>admin?team?.performance.find(person=>String(person.id)===String(x.id))?.leadsGenerated:mine;
+  return heading('Notifications')+stack(panel("Today's target",table(['Intern','Leads added','Target','Points'],board.people.map(x=>[esc(x.name),esc(added(x)??'—'),esc(x.target??(x.exact_day?x.configured_target:'Holiday or unassigned')),esc(x.points)]))+(!admin&&mine!=null&&board.people[0]?.target!=null?'<p>'+esc(mine>=board.people[0].target?'Target met':(board.people[0].target-mine)+' more to reach your target')+'</p>':'')),
     panel('Due now',queueTable(queue.filter(x=>['Overdue','Due Today'].includes(x.queue)))),
     hour>=17?panel('Tomorrow’s follow-ups',queueTable(queue.filter(x=>x.queue==='Upcoming'&&x.due_day===tomorrow))):'',
     inbox.assignments.length?panel('Assigned to you',table(['Lead','Assigned'],inbox.assignments.map(x=>[leadLink(x),date(x.created_at)]))):'',
