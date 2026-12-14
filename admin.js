@@ -9,6 +9,8 @@ function bars(rows,label){
 }
 async function overview(){
   const data=await api('overview'+routeSearch());
+  const generated=person=>person.leadsGenerated??person.work?.reduce((sum,row)=>sum+Number(row.generated),0);
+  const teamLeads=data.performance.every(x=>generated(x)!=null)?data.performance.reduce((sum,x)=>sum+Number(generated(x)),0):null;
   const selected=params();
   const trend=new Map();
   for(const person of data.performance)for(const day of person.days)trend.set(day.day,(trend.get(day.day)??0)+day.qualified);
@@ -23,17 +25,17 @@ async function overview(){
   const attendance = data.performance.filter(person=>Array.isArray(person.work));
   const attendancePanel = attendance.length ? panel('Intern attendance and lead generation',
     '<p class="muted">One attendance day per successful sign-in date (IST). Lead totals use the original creator. Earlier sign-ins were not recorded.</p>'+
-    table(['Intern','Login days','Leads generated','Qualified / target','Points'],attendance.map(person=>[
-      esc(person.name),esc(person.loginDays),esc(person.leadsGenerated),esc(person.qualified+' / '+person.total),esc(person.points)
+    table(['Intern','Login days','Leads generated','Leads / target','Points'],attendance.map(person=>[
+      esc(person.name),esc(person.loginDays),esc(person.leadsGenerated),esc((generated(person)??'—')+' / '+person.total),esc(person.points)
     ]))+
     attendance.map(person=>details(person.name+' · Daily breakdown',table(['Date (IST)','Sign-in','Leads generated','Qualified'],person.work.map(day=>[
       esc(date(day.day)),day.signed_in?pill('Signed in'):'—',esc(day.generated),esc(person.days.find(row=>row.day===day.day)?.qualified??0)
     ])))).join('')) : '';
   return heading('Overview','Track your team, follow-ups and sales pipeline.',link('Team targets','/targets')+link('Review approvals','/approvals','primary'))+stack(
     '<div class="overview-period">'+details('Reporting period · '+date(data.from)+' to '+date(data.to),filters)+'</div>',
-    panel('Performance snapshot',metrics(['New leads',data.newLeads],['Qualifying leads',data.qualified],['Target progress',sum('total')?sum('qualified')+'/'+sum('total'):'—',pct(sum('qualified'),sum('total'))],
+    panel('Performance snapshot',metrics(['New leads',data.newLeads],['Qualifying leads',data.qualified],['Target progress',sum('total')?(teamLeads??'—')+'/'+sum('total'):'—',teamLeads==null?'—':pct(teamLeads,sum('total'))],
       ['Outreach attempts',data.attempts],['Approved demos',award('demo')],['Approved meetings',award('meeting')],['Verified wins',award('won')],['Pending reviews',data.tasks])),
-    '<div class="overview-priorities">'+panel('Needs action',needs)+panel('Team progress',table(['Intern','Score','Qualified / target','Completion','Points','Overdue'],data.performance.map(x=>{const od=data.followup.filter(f=>f.assignee===x.id&&f.queue==='Overdue').length,s=perfScore({qualified:x.targetCredit??x.qualified,total:x.total,overdue:od});return [link(x.name,'/performance?person='+x.id,'quiet'),`<span class="scorebar" title="Score ${s}/100"><i style="width:${s}%"></i><b>${s}</b></span>`,esc(x.qualified+' / '+x.total),esc(pct(x.targetCredit??x.qualified,x.total)),esc(x.points),esc(od)];})))+'</div>',
+    '<div class="overview-priorities">'+panel('Needs action',needs)+panel('Team progress',table(['Intern','Score','Leads / target','Completion','Points','Overdue'],data.performance.map(x=>{const od=data.followup.filter(f=>f.assignee===x.id&&f.queue==='Overdue').length,s=perfScore({qualified:generated(x),total:x.total,overdue:od});return [link(x.name,'/performance?person='+x.id,'quiet'),`<span class="scorebar" title="Score ${s}/100"><i style="width:${s}%"></i><b>${s}</b></span>`,esc((generated(x)??'—')+' / '+x.total),esc(pct(generated(x),x.total)),esc(x.points),esc(od)];})))+'</div>',
     panel('Pipeline and lead activity',`<div class="grid">${panel('Pipeline by stage',bars(data.stages,'Pipeline by stage'))}${panel('Daily qualifying leads',bars([...trend].slice(-12).map(([day,count])=>({label:date(day),count})),'Trend'))}${panel('By niche',bars(data.niches,'Leads by niche'))}${panel('By location',bars(data.locations,'Leads by location'))}</div>`),
     attendancePanel,
     details('More performance metrics',metrics(['Follow-ups due',data.followup.filter(x=>['Due Today','Overdue'].includes(x.queue)).length],['Completed follow-ups',data.followup.filter(x=>x.queue==='Completed').length],
@@ -76,6 +78,7 @@ async function approvalsView(){
 }
 async function targets(){
   const [data,accounts,board]=await Promise.all([api('settings'),api('approvals'),api('target-board')]);
+  const teamToday=await api('overview?from='+board.day+'&to='+board.day).catch(()=>null);
   const team=accounts.people.filter(x=>x.status==='active');
   const set=(type,transform=x=>x)=>post('settings',x=>({...transform(x),type}));
   const targetForm=form(fields(field('person','Intern',{choices:peopleOptions(team)}),field('day','Effective date (IST)',{type:'date',value:today(),required:true}),
@@ -86,7 +89,7 @@ async function targets(){
     field('person','Intern',{required:true,choices:peopleOptions(accounts.people,'Choose an intern')}),field('day','Closed date (IST)',{type:'date',required:true}),
     field('amount','Corrected target (blank exempts)',{type:'number'}),field('reason','Audit reason',{required:true})),post('settings'),'Save correction');
   return heading('Targets & points','Configure weekday sales targets and prospective scoring rules.')+stack(
-    panel("Today's targets",'<p class="muted">'+esc(date(board.day))+' · IST'+(board.holiday?' · '+(board.weekend?'Weekend holiday':'Company holiday'):'')+'</p>'+table(['Intern','Daily target','Qualified today','Points today','Weekday target'],board.people.map(x=>[esc(x.name),esc(x.target??(board.holiday && x.exact_day && x.configured_target!=null?x.configured_target+' · holiday goal':board.holiday?'Holiday':'Unassigned')),esc(x.qualified),esc(x.points),esc(x.weekday_target??'Unassigned')]),'No active interns yet.')),
+    panel("Today's targets",'<p class="muted">'+esc(date(board.day))+' · IST'+(board.holiday?' · '+(board.weekend?'Weekend holiday':'Company holiday'):'')+'</p>'+table(['Intern','Daily target','Leads added today','Points today','Weekday target'],board.people.map(x=>[esc(x.name),esc(x.target??(board.holiday && x.exact_day && x.configured_target!=null?x.configured_target+' · holiday goal':board.holiday?'Holiday':'Unassigned')),esc(teamToday?.performance.find(person=>String(person.id)===String(x.id))?.leadsGenerated??'—'),esc(x.points),esc(x.weekday_target??'Unassigned')]),'No active interns yet.')),
     details('Set a lead target',targetForm),details('Target rule history',table(['Effective date','Intern','Applies','Target'],data.targets.map(x=>[esc(date(x.day)),esc(x.name||'All interns'),esc(x.exact?'Exact day':'Standing'),esc(x.amount??'Exempt')]))),
     details('Change point values',pointForm),details('Point rule history',table(['Event','Effective date','Points'],data.points.map(x=>[esc(x.kind),esc(x.day==='0001-01-01'?'Starting value':date(x.day)),esc(x.amount)]))),
     details('Correct a closed day',correction));
