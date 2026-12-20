@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),s=fs.readFileSync('views.js','utf8');
+const render=Function('panel','esc','date','details','link',s.slice(s.indexOf('function savedResults'),s.indexOf('async function detailView'))+';return savedResults')((a,b)=>a+b,x=>String(x).replaceAll('<','&lt;'),String,(a,b)=>a+b,(a,b)=>a+b);
+const log=(day,note)=>({kind:'outreach',occurred_at:'2026-12-0'+day+'T04:00:00Z',details:{method:'Call',outcome:'No answer',note,interest:'Cold'}});
+assert.equal(render([],null,7),'');
+const output=render([log(1,'older'),{kind:'won',details:{note:'ignore'}},log(3,'latest <script>')],{due_day:'2026-12-05',due_time:'14:00',action:'Retry'},7);
+assert(output.includes('latest &lt;script>')&&output.indexOf('latest')<output.indexOf('older'));
+assert(!/<form|<input|<textarea|ignore/.test(output));
+for(const term of ['No answer','Cold','14:00 IST','Retry','/leads/7?tab=history'])assert(output.includes(term));
+const active=Function('saved','params','tabs',s.match(/const active=saved[^;]*;/)[0]+'return active;');
+assert.equal(active(output,()=>({action:'outreach'}),[]),'results');
+assert.equal(active('',()=>({action:'outreach'}),[]),'summary');
+assert.equal(active(output,()=>({action:'new-call'}),[]),'summary');
+console.log('Passed saved result rendering and routing checks');

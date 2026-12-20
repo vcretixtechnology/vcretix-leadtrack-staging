@@ -1,0 +1,73 @@
+diff --git a/lib/desk.mjs b/lib/desk.mjs
+index c0fadeb..05e561d 100644
+--- a/lib/desk.mjs
++++ b/lib/desk.mjs
+@@ -10,3 +10,3 @@ export async function queue(s,user) {
+     "JOIN people p ON f.assignee=p.id WHERE (?=1 OR (f.assignee=? AND l.assignee=?)) AND f.status IN ('open','done') " +
+-    'ORDER BY f.due_day,f.due_time,f.id DESC LIMIT 500',user.role === 'admin' ? 1 : 0,user.id,user.id);
++    "ORDER BY (f.status='open') DESC,f.due_day,f.due_time,f.id DESC",user.role === 'admin' ? 1 : 0,user.id,user.id);
+   return rows.map(row => ({...row,queue:row.status === 'done' ? 'Completed' :
+diff --git a/lib/leads.mjs b/lib/leads.mjs
+index 077ba19..9a793b7 100644
+--- a/lib/leads.mjs
++++ b/lib/leads.mjs
+@@ -160,3 +160,3 @@ export async function listLeads(s, user, filters = {}, shared = false) {
+   activeOnly(user);
+-  const rows = await s.all("SELECT l.*,(SELECT MIN(a.business_day) FROM activities a WHERE a.lead=l.id AND a.kind='outreach') AS first_contact,p.name AS assigned_name, f.due_day AS next_due, f.due_time AS next_time " +
++  const rows = await s.all("SELECT l.*,CASE WHEN l.stage='Won' THEN (SELECT w.details::jsonb->>'price' FROM activities w WHERE w.lead=l.id AND w.kind='won' ORDER BY w.id DESC LIMIT 1) END AS agreed_price,(SELECT MIN(a.business_day) FROM activities a WHERE a.lead=l.id AND a.kind='outreach') AS first_contact,p.name AS assigned_name, f.due_day AS next_due, f.due_time AS next_time " +
+     "FROM leads l LEFT JOIN people p ON p.id=l.assignee LEFT JOIN followups f ON f.lead=l.id AND f.status='open' " +
+diff --git a/lib/performance.mjs b/lib/performance.mjs
+index 975629f..e1f0f66 100644
+--- a/lib/performance.mjs
++++ b/lib/performance.mjs
+@@ -2,2 +2,16 @@ import { addDays, adminOnly, audit, clean, dayOf, internId, isoNow, isHoliday, j
+ 
++// First eligible IST business day. Never reprice previously posted entries.
++const policyStart = '2026-12-21';
++async function postFollowupMisses(s,day){
++  if(day<policyStart)return;
++  // Reuse the miss category. Event keys distinguish follow-ups from daily targets.
++  const rule=await pointRule(s,'miss',day);
++  await s.run(`INSERT INTO ledger(event,person,lead,day,amount,kind,rule,actor,reversal,created_at)
++    SELECT 'followup-miss:' || f.id, f.assignee, f.lead, f.due_day, -1, 'miss', ?, NULL, NULL, ?
++    FROM followups f JOIN people p ON p.id=f.assignee
++    WHERE p.role='intern' AND f.due_day=? AND (f.ended_day IS NULL OR f.ended_day>f.due_day)
++    AND (f.status='open' OR f.ended_day>f.due_day)
++    ON CONFLICT DO NOTHING`,rule.id,isoNow(),day);
++}
++
+ export const awards = ['qualified','interested','demo','meeting','won','miss'];
+@@ -68,3 +82,3 @@ export async function reconcileClosed(s, person, day, actor, changes = {}) {
+   const qualified = (await qualification(s, person, day));
+-  const activeMiss = (await s.get("SELECT a.* FROM ledger a WHERE a.person=? AND a.day=? AND a.kind='miss' AND a.reversal IS NULL " +
++  const activeMiss = (await s.get("SELECT a.* FROM ledger a WHERE a.person=? AND a.day=? AND a.kind='miss' AND a.event NOT LIKE 'followup-miss:%' AND a.reversal IS NULL " +
+     'AND NOT EXISTS (SELECT 1 FROM ledger b WHERE b.reversal=a.id) ORDER BY a.id DESC LIMIT 1', person, day));
+@@ -75,3 +89,3 @@ export async function reconcileClosed(s, person, day, actor, changes = {}) {
+     revision++;
+-    (await addEntry(s, 'miss:' + person + ':' + day + ':' + revision, person, null, day, rule.amount, 'miss', rule.id, actor));
++    (await addEntry(s, 'miss:' + person + ':' + day + ':' + revision, person, null, day, day>=policyStart ? -3 : rule.amount, 'miss', rule.id, actor));
+   }
+@@ -145,2 +159,3 @@ export async function runJobs(s, clock = isoNow()) {
+       }
++      await postFollowupMisses(s,day);
+       (await refreshReport(s, day, false, true));
+@@ -183,3 +198,3 @@ export async function settingsAction(s, user, data) {
+       requireValue(day >= today && awards.includes(data.kind) && Number.isInteger(amount) && Math.abs(amount) <= 10000 &&
+-        (data.kind === 'miss' ? amount <= 0 : amount >= 0), 'Enter a prospective date and a valid signed point amount.');
++        (data.kind === 'miss' ? amount === -3 : amount >= 0), 'Use a prospective date. Missed targets deduct 3 points. Other awards must be nonnegative.');
+       (await s.run('INSERT INTO point_rules(kind,day,amount) VALUES (?,?,?)', data.kind, day, amount));
+@@ -257,3 +272,3 @@ export async function performance(s, person, from, to) {
+   const qualified = days.reduce((sum, day) => sum + (day.target === null ? 0 : day.qualified), 0);
+-  const ledger = (await s.all('SELECT id,day,kind,amount,reversal,created_at FROM ledger WHERE person=? AND day BETWEEN ? AND ? ORDER BY day DESC,id DESC',
++  const ledger = (await s.all("SELECT id,day,CASE WHEN event LIKE 'followup-miss:%' THEN 'followup_miss' ELSE kind END AS kind,amount,reversal,created_at FROM ledger WHERE person=? AND day BETWEEN ? AND ? ORDER BY day DESC,id DESC",
+     person, from, to));
+@@ -263,3 +278,8 @@ export async function performance(s, person, from, to) {
+   const targetCredit = days.reduce((sum, day) => sum + Math.min(day.qualified, day.target ?? 0), 0);
+-  return { days, total, qualified, targetCredit, completion: total ? targetCredit / total : null, ledger, pending,
++  const clock=isoNow(),today=dayOf(clock);
++  const overdueNow=Number((await s.get(`SELECT COUNT(*) AS n FROM followups f JOIN leads l ON l.id=f.lead
++    WHERE f.status='open' AND f.assignee=? AND l.assignee=f.assignee
++      AND (f.due_day<? OR (f.due_day=? AND f.due_time<>'' AND f.due_time<?))`,
++    person,today,today,localStamp(clock).slice(11,16))).n);
++  return { overdueNow, days, total, qualified, targetCredit, completion: total ? targetCredit / total : null, ledger, pending,
+     points: Math.max(0, ledger.reduce((sum, row) => sum + row.amount, 0)),
