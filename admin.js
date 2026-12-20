@@ -12,9 +12,9 @@ async function overview(){
   const credit = person => person.targetCredit ?? person.days.reduce((sum, day) =>
     sum + Math.min(day.qualified, day.target ?? 0), 0);
   const teamCredit = data.performance.reduce((sum, person) => sum + credit(person), 0);
-  function teamScore(person) {
+  function teamScore(person,overdue) {
     const sum = key => person.activity.reduce((total, row) => total + Number(row[key] || 0), 0);
-    return perfScore({qualified:credit(person), total:person.total, done:sum('done'), due:sum('due'), overdue:sum('overdue')});
+    return perfScore({qualified:credit(person), total:person.total, done:sum('done'), due:sum('due'), overdue});
   }
   const selected=params();
   const trend=new Map();
@@ -40,7 +40,7 @@ async function overview(){
     '<div class="overview-period">'+details('Reporting period · '+date(data.from)+' to '+date(data.to),filters)+'</div>',
     panel('Performance snapshot','<p class="muted target-note">Target credit counts approved qualifications up to each day’s target.</p>'+metrics(['New leads',data.newLeads],['Qualifying leads',data.qualified],['Target progress',sum('total')?(teamCredit)+'/'+sum('total'):'—',pct(teamCredit,sum('total'))],
       ['Outreach attempts',data.attempts],['Approved demos',award('demo')],['Approved meetings',award('meeting')],['Verified wins',award('won')],['Pending reviews',data.tasks])),
-    '<div class="overview-priorities">'+panel('Needs action',needs)+panel('Team progress',table(['Intern','Score','Credit / target','Completion','Points','Overdue'],data.performance.map(x=>{const od=data.followup.filter(f=>f.assignee===x.id&&f.queue==='Overdue').length,s=teamScore(x);return [link(x.name,'/performance?person='+x.id+'&from='+data.from+'&to='+data.to,'quiet'),`<span class="scorebar" title="Score ${s}/100"><i style="width:${s}%"></i><b>${s}</b></span>`,esc((credit(x))+' / '+x.total),esc(pct(credit(x),x.total)),esc(x.points),esc(od)];})))+'</div>',
+    '<div class="overview-priorities">'+panel('Needs action',needs)+panel('Team progress',table(['Intern','Score','Credit / target','Completion','Points','Overdue'],data.performance.map(x=>{const od=x.overdueNow??data.followup.filter(f=>f.assignee===x.id&&f.queue==='Overdue').length,s=teamScore(x,od);return [link(x.name,'/performance?person='+x.id+'&from='+data.from+'&to='+data.to,'quiet'),`<span class="scorebar" title="Score ${s}/100"><i style="width:${s}%"></i><b>${s}</b></span>`,esc((credit(x))+' / '+x.total),esc(pct(credit(x),x.total)),esc(x.points),esc(od)];})))+'</div>',
     panel('Pipeline and lead activity',`<div class="grid">${panel('Pipeline by stage',bars(data.stages,'Pipeline by stage'))}${panel('Daily qualifying leads',bars([...trend].slice(-12).map(([day,count])=>({label:date(day),count})),'Trend'))}${panel('By niche',bars(data.niches,'Leads by niche'))}${panel('By location',bars(data.locations,'Leads by location'))}</div>`),
     attendancePanel,
     details('More performance metrics',metrics(['Follow-ups due',data.followup.filter(x=>['Due Today','Overdue'].includes(x.queue)).length],['Completed follow-ups',data.followup.filter(x=>x.queue==='Completed').length],
@@ -88,7 +88,7 @@ async function targets(){
   const set=(type,transform=x=>x)=>post('settings',x=>({...transform(x),type}));
   const targetForm=form(fields(field('person','Intern',{choices:peopleOptions(team)}),field('day','Effective date (IST)',{type:'date',value:today(),required:true}),
     field('amount','Daily target (blank exempts)',{type:'number'}))+field('exact','Schedule',{choices:[['','Recurring weekdays'],['on','One day only']]})+'<p data-target-preview aria-live="polite"></p>',set('target',x=>({...x,exact:x.exact==='on'})),'Save target');
-  const pointForm=form(fields(field('kind','Event',{choices:['qualified','interested','demo','meeting','won','miss']}),
+  const pointForm=form(fields(field('kind','Event',{choices:['qualified','interested','demo','meeting','won']}),
     field('day','Effective date (IST)',{type:'date',value:today(),required:true}),field('amount','Signed points',{type:'number',required:true})),set('point'),'Save point rule');
   const correction=form(fields(field('type','Correction',{choices:[['waiver','Waive missed target'],['target-correction','Correct closed target']]}),
     field('person','Intern',{required:true,choices:peopleOptions(accounts.people,'Choose an intern')}),field('day','Closed date (IST)',{type:'date',required:true}),
@@ -96,7 +96,7 @@ async function targets(){
   return heading('Targets & points','Configure weekday sales targets and prospective scoring rules.')+stack(
     panel("Today's targets",'<p class="muted">'+esc(date(board.day))+' · IST'+(board.holiday?' · '+(board.weekend?'Weekend holiday':'Company holiday'):'')+'</p>'+table(['Intern','Daily target','Leads added today','Qualified today','Points today','Weekday target'],board.people.map(x=>[esc(x.name),esc(x.target??(board.holiday && x.exact_day && x.configured_target!=null?x.configured_target+' · holiday goal':board.holiday?'Holiday':'Unassigned')),esc(teamToday?.performance.find(person=>String(person.id)===String(x.id))?.leadsGenerated??'—'),esc(x.qualified??'—'),esc(x.points),esc(x.weekday_target??'Unassigned')]),'No active interns yet.')),
     details('Set a lead target',targetForm),details('Target rule history',table(['Effective date','Intern','Applies','Target'],data.targets.map(x=>[esc(date(x.day)),esc(x.name||'All interns'),esc(x.exact?'Exact day':'Standing'),esc(x.amount??'Exempt')]))),
-    details('Change point values',pointForm),details('Point rule history',table(['Event','Effective date','Points'],data.points.map(x=>[esc(x.kind),esc(x.day==='0001-01-01'?'Starting value':date(x.day)),esc(x.amount)]))),
+    details('Change point values','<p>Daily deductions: 3 points per missed target and 1 per missed follow-up at day end (IST).</p>'+pointForm),details('Point rule history',table(['Event','Effective date','Points'],data.points.map(x=>[esc(x.kind),esc(x.day==='0001-01-01'?'Starting value':date(x.day)),esc(x.amount)]))),
     details('Correct a closed day',correction));
 }
 async function settings(){
