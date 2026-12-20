@@ -131,12 +131,12 @@ function auth(route){
       },'Sign in')+'<p class="muted">Forgot your password? Request a secure link from the administrator.</p>');
 }
 const nav={
-  admin:[['Overview','overview'],['All Leads','leads'],['Demos','demos'],['Sales & products','sales'],['Follow-ups','queue'],['Interns','interns'],['Approvals','approvals'],['Targets & Points','targets'],
+  admin:[['Overview','overview'],['All Leads','leads'],['Demos','demos'],['Sales & products','sales'],['Document generator','documents'],['Follow-ups','queue'],['Interns','interns'],['Approvals','approvals'],['Targets & Points','targets'],
     ['Reports','reports'],['Import & Export','transfer'],['Settings','settings'],['Leaderboard','leaderboard'],['Notifications','notifications']],
-  intern:[['Today','today'],['My leads','leads'],['Add lead','add'],['Follow-ups','queue'],['My performance','performance'],['Leaderboard','leaderboard'],['Notifications','notifications'],['My profile','profile'],['Account settings','account'],['Me','me']]
+  intern:[['Today','today'],['My leads','leads'],['Add lead','add'],['Document generator','documents'],['Follow-ups','queue'],['My performance','performance'],['Leaderboard','leaderboard'],['Notifications','notifications'],['My profile','profile'],['Account settings','account'],['Me','me']]
 };
-const adminGroups=[['Work',['overview','leads','queue','notifications']],['Sales',['demos','sales']],['Team',['interns','approvals','targets','leaderboard']],['Admin',['reports','transfer','settings']]];
-const internGroups=[['Outreach',['today','leads','add','queue']],['Performance',['performance','leaderboard']],['Account',['notifications','profile','account']]];
+const adminGroups=[['Work',['overview','leads','documents','queue','notifications']],['Sales',['demos','sales']],['Team',['interns','approvals','targets','leaderboard']],['Admin',['reports','transfer','settings']]];
+const internGroups=[['Outreach',['today','leads','add','documents','queue']],['Performance',['performance','leaderboard']],['Account',['notifications','profile','account']]];
 const openGroups=new Set(adminGroups.map(([group])=>group));
 function navHtml(current){
   const item=([label,key])=>`<a data-route href="${appUrl('/'+key)}"${current(key)?' aria-current="page"':''}>${esc(label)}</a>`;
@@ -420,6 +420,14 @@ export function tokenForm(element,endpoint,result){
   element.parentElement.querySelector('[data-token]')?.remove();
   element.after(block);
 }
+app.addEventListener('change', event => {
+  const choice = event.target;
+  if (!choice.matches('[data-domain-choice]') || !choice.checked) return;
+  for (const other of choice.form.querySelectorAll('[data-domain-choice]')) {
+    if (other !== choice) other.checked = false;
+  }
+});
+
 app.addEventListener('submit',async event=>{
   const form=event.target.closest('[data-form]');
   if(!form)return;

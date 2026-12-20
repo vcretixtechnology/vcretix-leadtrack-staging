@@ -130,9 +130,12 @@ export function documentPanel({lead, activities, today, panel, details, fields, 
     details('Generate invoice', form(fields(...shared(),
       field('reference', 'Invoice number'), field('date', 'Issue date', {type: 'date', value: today()}),
       field('description', 'Service description'), field('received', 'Advance actually received (INR)'),
-      field('domain', 'Domain registration', {choices: [
-        ['', 'Not specified'], ['included', 'Included in price'], ['excluded', 'Excluded from price']
-      ]}),
+      `<fieldset class="full"><legend>Domain registration (optional)</legend>
+        <div class="actions">
+          <label class="check"><input type="checkbox" name="domain" value="included" data-domain-choice>Domain included</label>
+          <label class="check"><input type="checkbox" name="domain" value="excluded" data-domain-choice>Domain excluded</label>
+        </div>
+      </fieldset>`,
       field('due', 'Payment due date', {type: 'date'}), field('notes', 'Payment terms and notes')
     ), download('invoice'), 'Download invoice PDF')) +
     details('Generate agreement', form(fields(...shared(),

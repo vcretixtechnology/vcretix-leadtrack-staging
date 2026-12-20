@@ -1,7 +1,7 @@
 import { appUrl,routeSearch, downloadApi,api,base,today,user,params,esc,leadLink,link,date,pct,heading,panel,stack,details,pill,metrics,table,empty,info,fields,field,select,check,
   form,post,fileData,notify,go,queryGo,reload,refreshSession,profileFields} from './app.js';
 import {adminViews} from './admin.js';
-import {documentPanel} from './leadtrack-documents/documents.js';
+import {documentPanel} from './leadtrack-documents/documents.js?v=standalone-1';
 
 export const stages=['New','Contacted','Interested','Demo Sent','Meeting Booked','Won','Lost'];
 const interestBadge=value=>interests.includes(value)?`<span class="pill" data-interest="${esc(value)}">${esc(value)}</span>`:pill(value);
@@ -159,7 +159,7 @@ function quickForm(){
 async function meView(){
   const day=await api('today');
   return heading('Me',user.name)+stack(metrics(['Points today',day.points],['Leads added today',await dailyCount(day)??'—'],['Open follow-ups',day.items.filter(x=>x.status==='open').length]),
-    '<div class="menu-list">'+[['Follow-ups','/queue'],['My performance dashboard','/performance'],['Leaderboard','/leaderboard'],['My profile','/profile'],['Account settings','/account']].map(([l,u])=>link(l,u)).join('')+'</div>');
+    '<div class="menu-list">'+[['Document generator','/documents'],['Follow-ups','/queue'],['My performance dashboard','/performance'],['Leaderboard','/leaderboard'],['My profile','/profile'],['Account settings','/account']].map(([l,u])=>link(l,u)).join('')+'</div>');
 }
 const next=(required=true)=>presets+fields(field('day','Next follow-up date (IST)',{type:'date',required}),field('time','Time (optional, IST)',{type:'time'}),field('action','Next action',{required}));
 const evidence=()=>field('file','Private evidence',{type:'file',accept:'image/png,image/jpeg,image/webp,application/pdf'});
@@ -294,7 +294,7 @@ async function detailView(id){
   const nextStep=!['Won','Lost'].includes(lead.stage)?panel('Next step',(current?`<strong class="next-action">${esc(current.action)}</strong><p>${esc(date(current.due_day))} ${esc(current.due_time)} IST</p>`:'<p>No follow-up scheduled.</p>')+'<div class="actions">'+shortcuts+link('Log result','/leads/'+id+'?action=outreach','primary')+'</div>'):'';
   const content={
     summary:stack(metrics(['First contact',first?date(first.business_day):'Not contacted'],['Product',lead.product||'Undecided'],...(lead.stage==='Won'&&activities.find(x=>x.kind==='won')?.details.price?[['Agreed price','₹'+activities.find(x=>x.kind==='won').details.price]]:[])),actionPicker,appointment,demoLink,checklist,
-      documentPanel({lead, activities, today, panel, details, fields, field, form, notify})),
+      link('Generate documents','/documents?lead='+Number(id),'small')),
     contact:stack(panel('Contact & pitch',info(fieldsDisplay.filter(([,value])=>value))),details('Edit lead details',await leadForm(lead),missing.length>0)),
     history:stack(history),
     manage:stack(admin)
@@ -450,7 +450,17 @@ async function notifications(){
     inbox.targetChanges.length?details('Target updates',table(['Effective','Target','Schedule'],inbox.targetChanges.map(x=>[date(x.day),esc(x.amount??'Exempt'),x.exact?'One day':'Weekdays']))):'',
     admin?link('Pending approvals','/approvals'):link('My points and reviews','/performance'));
 }
+async function documentsView() {
+  const id = params().lead;
+  const {lead, activities} = /^\d+$/.test(id || '')
+    ? await api('leads/' + id)
+    : {lead: {}, activities: []};
+  return heading('Document generator', lead.brand || '', id ? link('Start blank', '/documents') : '') +
+    documentPanel({lead, activities, today, panel, details, fields, field, form, notify});
+}
+
 export const views={
+  documents: documentsView,
    ...adminViews,demos:()=>salesView(true),sales:()=>salesView(false),account:accountView,notifications,today:todayView,queue:queueView,add:async()=>user.role==='admin'?heading('Add lead','Enter the business and at least one usable number.')+panel('Lead details',await leadForm()):heading('Add lead','Four quick details. You can add the rest after saving.')+panel('New lead',quickForm()),me:meView,
   leads:route=>/^\/leads\/\d+$/.test(route)?detailView(Number(route.split('/')[2])):leadList(),
   search:()=>leadList(true),performance:performanceView,leaderboard:leaderboardView,profile:profileView
