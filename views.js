@@ -85,25 +85,32 @@ async function todayView(){
     details('How do I earn credit?', '<p>To qualify a lead, complete its details, clear any duplicate review and log a call where you spoke, a client reply or an in-person conversation. Each lead qualifies once.</p><p>Demos, meetings and wins earn points after approval. Check History on the lead for its review status. Credit appears on the activity date.</p>'),
     reminders?details('Reminders ('+model.alerts.length+')',reminders):'');
 }
+const queueItems = (rows, view) => rows.filter(row => row.queue === view);
 async function queueView(){
   const labels=['Due Today','Overdue','Upcoming','Completed'];
   const selected=params().view??labels[0];
   const rows=await api('queue');
   return heading('Follow-ups','Review assigned and completed follow-ups.')+stack(`<div class="tabs">${labels.map(x=>link(x,'/queue?view='+encodeURIComponent(x),x===selected?'primary':'')).join('')}</div>`,
-    queueTable(rows.filter(x=>x.queue===selected)));
+    queueTable(queueItems(rows,selected)));
+}
+function wonPrice(row){
+  if(row.restricted || row.stage!=='Won')return '';
+  const value=row.agreed_price;
+  return value==null || value==='' || !Number.isFinite(Number(value)) ? 'Price unavailable' :
+    'Agreed price: ₹'+Number(value).toLocaleString('en-IN',{maximumFractionDigits:2});
 }
 const leadCards=rows=>`<div class="lead-cards">${rows.map(row=>{
   if(row.restricted)return `<article class="lead-card"><strong>Restricted match</strong><small>${esc(row.assignee||'Owned by another intern')}</small></article>`;
   const id=Number(row.lead??row.id),num=String(row.whatsapp||row.phone||'').replace(/\D/g,''),intl=num.length===10?'91'+num:num;
   const late=row.next_due&&String(row.next_due).slice(0,10)<today();
   return `<article class="lead-card${late?' late':''}"><div class="lead-card-top">${leadLink(row)}${interestBadge(row.interest||row.stage)}</div>`+
-    `<small>${esc([row.area,row.city].filter(Boolean).join(', ')||'No location')} · ${esc(row.stage)}</small>`+
+    `<small>${esc([row.area,row.city].filter(Boolean).join(', ')||'No location')} · ${esc(row.stage)}</small>${wonPrice(row)?'<strong>'+wonPrice(row)+'</strong>':''}`+
     `<small>${row.next_due?(late?'Overdue · ':'Next · ')+esc(date(row.next_due)):'No follow-up set'}</small>`+
     `<div class="actions">${intl?`<a class="button small" href="tel:+${esc(intl)}">Call</a>`:''}<a class="button small primary" data-route href="${esc(appUrl('/leads/'+id))}">Open</a></div></article>`;}).join('')}</div>`;
 function leadTable(rows){
   const tbl=table(['Business','Location','Stage','Interest or last outreach','Assignee','First contact','Next follow-up'],rows.map(row=>row.restricted?
-    ['Restricted match','—',pill(row.stage),esc(date(row.lastContact)),esc(row.assignee||'—'),esc(date(row.nextFollowup))]:
-    [leadLink(row),esc([row.area,row.city].filter(Boolean).join(', ')),pill(row.stage),interestBadge(row.interest),esc(row.assigned_name||'Unassigned'),row.first_contact?esc(date(row.first_contact)):'Not contacted',esc(date(row.next_due))]),'No matching lead.');
+    ['Restricted match','—',pill(row.stage),esc(date(row.lastContact)),esc(row.assignee||'—'),'—',esc(date(row.nextFollowup))]:
+    [leadLink(row),esc([row.area,row.city].filter(Boolean).join(', ')),pill(row.stage)+(wonPrice(row)?'<br><small>'+wonPrice(row)+'</small>':''),interestBadge(row.interest),esc(row.assigned_name||'Unassigned'),row.first_contact?esc(date(row.first_contact)):'Not contacted',esc(date(row.next_due))]),'No matching lead.');
   return rows.length?'<div class="lead-list">'+tbl+leadCards(rows)+'</div>':tbl;
 }
 async function leadList(shared=false){
@@ -147,6 +154,15 @@ async function leadForm(row){
 }
 const chips=(name,list,value='',required=true)=>`<div class="chips" role="radiogroup" data-chips="${esc(name)}">${list.map((x,i)=>`<label class="chip"><input type="radio" name="${esc(name)}" value="${esc(x)}"${x===value?' checked':''}${required&&i===0?' required':''}><span>${esc(x)}</span></label>`).join('')}</div>`;
 const presets='<div class="presets full"><span class="muted">Next follow-up:</span>'+[['Tomorrow',1],['In 3 days',3],['Next week',7]].map(([t,n])=>`<button type="button" class="button small" data-preset="${n}">${t}</button>`).join('')+'</div>';
+const noConversation = new Set(['No answer','Switched off','Not reachable','Wrong number']);
+function outreachValues(values){
+  const result={...values,complete:['done','done-next'].includes(values.plan)};
+  if(values.method==='Call' && noConversation.has(values.outcome)){
+    delete result.interest; // The API keeps existing interest and applies its unanswered-call threshold.
+    result.note=values.note?.trim() || 'Call: '+values.outcome+'.';
+  }
+  return result;
+}
 const nextAction={'Answered and spoke':'Follow up on our conversation','No answer':'Call again','Switched off':'Call again','Not reachable':'Try WhatsApp','Callback requested':'Call back as requested','Wrong number':'Find the correct number'};
 function quickForm(){
   const blank={niche:'',area:'',owner:'',alternate:'',email:'',social:'',product:'',existing_state:'Not sure',existing_name:'',website_state:'Unknown',website:'',interest:'Not yet known',weaknesses:'',pitch:''};
@@ -205,10 +221,11 @@ async function detailView(id){
   const digits=(lead.whatsapp||lead.phone||lead.alternate||'').replace(/\D/g,'');
   const phone=digits.length===10?'91'+digits:digits;
   const shortcuts=phone?`<a class="button" href="tel:+${esc(phone)}">Call</a><a class="button" href="https://wa.me/${esc(phone)}?text=${encodeURIComponent('Hello '+lead.brand+', ')}" target="_blank" rel="noreferrer">Chat on WhatsApp</a>`:'';
-  const outreach=actionForm(lead,'outreach','Save',
+  const outreach=actionForm(lead,'outreach','Save result',
     '<p class="step-title">1. What happened?</p>'+chips('outcome',outcomes.Call)+
-    '<p class="step-title">2. How interested are they?</p>'+chips('interest',interests,lead.interest)+
-    '<p class="step-title">3. Add a short note</p>'+field('note','What did they say?',{type:'textarea',required:true,full:true})+
+    '<fieldset data-conversation hidden disabled><legend>Conversation</legend><p class="step-title">How interested are they?</p>'+chips('interest',interests,lead.interest)+
+    field('note','What did they say?',{type:'textarea',required:true,full:true})+'</fieldset>'+
+    '<div data-attempt hidden><p role="status" data-attempt-text></p><button type="button" class="button small" data-retry-tomorrow>Retry tomorrow</button></div>'+
     '<input type="hidden" name="occurred" value="">'+
     details('Used WhatsApp, email or met in person? Change method','<label class="field">Method<select name="method">'+select(Object.keys(outcomes),'Call')+'</select></label>')+
     `<p class="muted" data-lost-note role="status"${lead.interest==='Not interested'?'':' hidden'}>Saving marks this lead as Lost${current?' and cancels the open follow-up':''}.</p>`+
@@ -217,7 +234,7 @@ async function detailView(id){
       ['keep','Keep the scheduled follow-up'],['done','Mark done'],['done-next','Mark done and schedule another'],['move','Reschedule']
     ]:[['keep','No follow-up'],['new','Schedule a follow-up']],'value':'keep'})+
     '<fieldset data-plan-fields hidden disabled><legend>Next follow-up</legend>'+next()+'</fieldset></fieldset>',
-    values=>({...values,complete:['done','done-next'].includes(values.plan)}));
+    outreachValues);
   const operations=['Won','Lost'].includes(lead.stage)?
     details('Reopen lead',actionForm(lead,'reopen','Reopen lead',next()+field('reason','Reopening reason',{required:true}))):
     details('Log result',outreach)+
@@ -310,12 +327,17 @@ export const perfScore=({qualified=0,total=0,done=0,due=0,overdue=0})=>{
 };
 const grade=s=>s>=85?['Excellent','good']:s>=65?['On track','ok']:s>=40?['Needs focus','warn']:['Behind','bad'];
 async function performanceView(){
-  const model=await api('performance'+routeSearch());
   const values=params();
+  // The admin queue spans multiple people. Only use the personal queue for interns.
+  const personal=user.role==='intern' && (!values.person || String(values.person)===String(user.id));
+  const model=await api('performance'+routeSearch());
+  const live=Number.isInteger(model.overdueNow);
+  const queue=!live && personal ? await api('queue').catch(()=>null) : null;
+  const unavailable=!live && !Array.isArray(queue);
   const filters=form(fields(field('from','From (IST)',{type:'date',value:values.from??model.days[0]?.day}),
     field('to','Through (IST)',{type:'date',value:values.to??model.days.at(-1)?.day})),x=>queryGo('/performance',{...x,person:values.person}),'Apply dates');
   const sum=k=>model.activity.reduce((n,x)=>n+Number(x[k]||0),0);
-  const due=sum('due'),done=sum('done'),overdue=sum('overdue'),attempts=sum('attempts');
+  const due=sum('due'),done=sum('done'),overdue=live ? model.overdueNow : (unavailable ? null : queueItems(queue,'Overdue').length),attempts=sum('attempts');
   const generated=await leadDays(model,model.days[0]?.day??today(),model.days.at(-1)?.day??today(),values.person??user.id).catch(()=>null);
   const days = model.days.map(row => ({...row, added: generated?.get(row.day) ?? (generated ? 0 : '—')}));
   const credit = model.targetCredit ?? days.reduce((sum,row)=>sum+Math.min(row.qualified,row.target??0),0);
@@ -323,20 +345,20 @@ async function performanceView(){
   const counted=days.filter(x=>x.target!==null);
   let streak=0;for(const x of [...counted].reverse()){if(x.qualified>=x.target)streak++;else break;}
   const left=Math.max(0,model.total-(credit));
-  const tip=!model.total?'No targets assigned for this period.':overdue?`Clear your ${overdue} overdue follow-up${overdue>1?'s':''} first. It is the fastest way to raise your score.`:
+  const tip=unavailable?'Current follow-ups unavailable. Reload to retry.':!model.total?'No targets assigned for this period.':overdue?`Clear your ${overdue} overdue follow-up${overdue>1?'s':''} first. It is the fastest way to raise your score.`:
     left?`${left} more qualified lead${left>1?'s':''} needed for this period.`:'Target met. Keep your streak going.';
   const bars=counted.slice(-14).map(x=>{const pctDay=x.target?Math.min(100,Math.round(x.qualified/x.target*100)):(x.added?100:0);
     return `<div class="bar ${x.qualified>=x.target?'met':x.missed&&!x.waiver?'missed':''}" title="${esc(date(x.day)+': '+x.added+' of '+x.target)}"><i style="height:${Math.max(4,pctDay)}%"></i><small>${esc(date(x.day).split(' ')[0])}</small></div>`;}).join('');
-  const ring=`<div class="score-ring ${tone}"><svg viewBox="0 0 120 120" role="img" aria-label="Performance score ${score} out of 100"><circle cx="60" cy="60" r="52"/><circle class="arc" cx="60" cy="60" r="52" style="--len:${(score*3.267).toFixed(1)}"/></svg><div><strong class="count">${score}</strong><small>out of 100</small></div></div>`;
+  const ring=unavailable?'<strong>Score unavailable</strong>':`<div class="score-ring ${tone}"><svg viewBox="0 0 120 120" role="img" aria-label="Performance score ${score} out of 100"><circle cx="60" cy="60" r="52"/><circle class="arc" cx="60" cy="60" r="52" style="--len:${(score*3.267).toFixed(1)}"/></svg><div><strong class="count">${score}</strong><small>out of 100</small></div></div>`;
   return heading(values.person?'Intern performance':'My performance','Your score combines target completion (60%) and follow-up discipline (40%).',link('Leaderboard','/leaderboard'))+stack(
-    `<section class="perf-hero panel">${ring}<div><h2>${esc(label)}</h2><p>${esc(tip)}</p></div></section>`,
+    `<section class="perf-hero panel">${ring}<div><h2>${unavailable?"Follow-ups unavailable":esc(label)}</h2><p>${esc(tip)}</p></div></section>`,
     metrics(['Target completion',pct(credit,model.total)],['Follow-ups done',pct(done,due)],['Net points',model.points],['Day streak',streak+(streak===1?' day':' days')]),
-    metrics(['Qualifying leads',model.qualified],['Outreach attempts',attempts],['Overdue',overdue],['Missed days',days.filter(x=>x.missed&&!x.waiver).length]),
+    metrics(['Qualifying leads',model.qualified],['Outreach attempts',attempts],['Overdue now',overdue??'—'],['Missed days',days.filter(x=>x.missed&&!x.waiver).length]),
     panel('Last 14 target days',bars?`<div class="bars">${bars}</div><p class="muted">Green = target met · Red = missed · Height = share of daily target.</p>`:empty('No target days in this period.')),
     details('Change reporting dates',filters),
     details('Daily targets',table(['Day','Leads added','Qualified','Target','Result'],days.map(x=>[esc(date(x.day)),esc(x.added),esc(x.qualified),esc(x.target??'—'),
       x.target===null?'—':pill(x.waiver?'Waived':x.missed?'Missed':x.qualified>=x.target?'Met':'In progress',x.missed&&!x.waiver)]))),
-    details('Points ledger','<p class="muted">Credits and reversals use the activity date. Displayed points have a minimum of zero.</p>'+table(['Day','Event','Points','Recorded'],model.ledger.map(x=>[esc(date(x.day)),esc(x.kind+(x.reversal?' reversal':'')),esc(x.amount),esc(date(x.created_at))]))),
+    details('Points ledger','<p class="muted">Credits and reversals use the activity date. Displayed points have a minimum of zero.</p>'+table(['Day','Event','Points','Recorded'],model.ledger.map(x=>[esc(date(x.day)),esc(({miss:'Missed target',followup_miss:'Missed follow-up'}[x.kind]||x.kind)+(x.reversal?' reversal':'')),esc(x.amount),esc(date(x.created_at))]))),
     details('Pending and rejected milestones',table(['Day','Milestone','Status','Reason'],model.pending.map(x=>[esc(date(x.day)),esc(x.kind),pill(x.status),esc(x.reason)]))),
     details('Daily activity',table(['Day','Attempts','Due','Done','Overdue'],model.activity.map(x=>[esc(date(x.day)),esc(x.attempts),esc(x.due),esc(x.done),esc(x.overdue)]))));
 }
@@ -393,6 +415,23 @@ document.addEventListener('change',event=>{
     const fields=event.target.form.querySelector('[data-plan-fields]');
     fields.hidden=fields.disabled=!['new','move','done-next'].includes(event.target.value);
   }
+  if(['method','outcome'].includes(event.target.name)){
+    const form=event.target.form;
+    const conversation=form?.querySelector('[data-conversation]');
+    if(conversation){
+      const selected=event.target.name==='outcome';
+      const quick=selected && form.elements.method.value==='Call' && noConversation.has(event.target.value);
+      conversation.hidden=conversation.disabled=!selected || quick;
+      form.querySelector('[data-attempt]').hidden=!quick;
+      form.querySelector('[data-attempt-text]').textContent=quick?'Result note: Call: '+event.target.value+'.':'';
+      form.querySelector('[data-retry-tomorrow]').hidden=event.target.value==='Wrong number';
+      const lost=!conversation.disabled && form.querySelector('[name=interest]:checked')?.value==='Not interested';
+      const plan=form.querySelector('[data-followup-plan]');
+      plan.hidden=plan.disabled=lost;
+      form.querySelector('[data-lost-note]').hidden=!lost;
+      if(!selected && Object.values(nextAction).includes(form.elements.action.value))form.elements.action.value='';
+    }
+  }
   if(event.target.name==='outcome'&&event.target.type==='radio'){
     const act=event.target.form.elements.action;
     if(act&&(!act.value||Object.values(nextAction).includes(act.value)))act.value=nextAction[event.target.value]||'Follow up';
@@ -412,6 +451,15 @@ async function checkDuplicate(input){
   }catch{hint.hidden=true;}
 }
 document.addEventListener('click',event=>{
+  const retry=event.target.closest('[data-retry-tomorrow]');
+  if(retry){
+    const form=retry.form,plan=form.elements.plan;
+    plan.value=plan.querySelector('option[value="move"]')?'move':'new';
+    plan.dispatchEvent(new Event('change',{bubbles:true}));
+    form.elements.time.value='';
+    form.querySelector('[data-preset="1"]').click();
+    return;
+  }
   const b=event.target.closest('[data-preset]');
   if(!b)return;
   const input=b.closest('form').elements.day;
