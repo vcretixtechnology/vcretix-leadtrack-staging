@@ -209,8 +209,26 @@ function actionForm(lead,type,label,inputs,transform=x=>x){
     const lost = lead.stage !== 'Lost' && (stage === 'Lost' || (!stage && closing));
     notify(lost ? 'Lead marked as lost.' : 'Lead activity saved.');
     if (lost) showLostAnimation();
+    if(type==='outreach')return go('/leads/'+lead.id+'?tab=results',true);
     await reload();
   },label);
+}
+function savedResults(activities,current,id){
+  const logs=activities.filter(a=>a.kind==='outreach')
+    .sort((a,b)=>Date.parse(b.occurred_at)-Date.parse(a.occurred_at)||Number(b.id)-Number(a.id));
+  if(!logs.length)return '';
+  const stamp=new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'});
+  const scheduled=current?[date(current.due_day),current.due_time?current.due_time+' IST':'',current.action].filter(Boolean).join(' · '):'None scheduled';
+  return panel('Saved results','<p><strong>Current follow-up</strong> '+esc(scheduled)+'</p>'+
+    logs.map((entry,index)=>{
+      const d=entry.details||{};
+      const when=Number.isFinite(Date.parse(entry.occurred_at))?stamp.format(new Date(entry.occurred_at))+' IST':'Time unavailable';
+      const body='<p>'+esc([d.method,d.outcome].filter(Boolean).join(' · '))+'</p>'+
+        '<p>Interest: '+esc(d.interest||'Not recorded')+'</p>'+
+        '<p style="white-space:pre-wrap">'+esc(d.note||'No note recorded')+'</p>'+
+        (d.nextDate||d.nextAction?'<p>Plan at the time: '+esc([d.nextDate?date(d.nextDate):'',d.nextAction].filter(Boolean).join(' · '))+'</p>':'');
+      return index?details(when+' · '+(d.outcome||'Result'),body):'<h3>Latest result · '+esc(when)+'</h3>'+body;
+    }).join('')+link('View history','/leads/'+id+'?tab=history','quiet'));
 }
 async function detailView(id){
   const {lead,activities,followups,proofs,milestones,assignments}=await api('leads/'+id);
@@ -239,7 +257,7 @@ async function detailView(id){
     outreachValues);
   const operations=['Won','Lost'].includes(lead.stage)?
     details('Reopen lead',actionForm(lead,'reopen','Reopen lead',next()+field('reason','Reopening reason',{required:true}))):
-    details('Log result',outreach)+
+    details(activities.some(a=>a.kind==='outreach')?'Log new call':'Log result',outreach)+
     details(current?'Reschedule follow-up':'Schedule follow-up',actionForm(lead,'schedule','Save follow-up',next()+field('reason','Reason',{required:Boolean(current)})))+
     details('Send demo',actionForm(lead,'demo','Save demo',fields(field('link','Demo URL',{type:'url',required:true}),field('occurred','Sent time (IST)',{type:'datetime-local'}),
       field('note','Client response',{choices:[['','Awaiting response'],'Viewed','Liked','Wants changes','No reply']}),
@@ -294,9 +312,11 @@ async function detailView(id){
   const timeline=`<ul class="timeline">${visibleActivities.map(x=>`<li><span class="muted">${esc(date(x.occurred_at))}</span><div><strong>${esc(x.kind)}</strong> <small>${esc(x.actor_name)}</small><p>${
     esc(Object.entries(x.details).filter(([key,value])=>value&&!['proof','followup'].includes(key)).map(([key,value])=>key.replace(/([A-Z])/g,' $1')+' · '+value).join(' · '))
   }</p></div></li>`).join('')}</ul>`;
+  const saved=savedResults(activities,current,id);
   const tabs=[['summary','Summary'],['contact','Contact & pitch'],['history','History']];
+  if(saved)tabs.splice(1,0,['results','Saved results']);
   if(user.role==='admin')tabs.push(['manage','Manage']);
-  const active=tabs.some(([key])=>key===params().tab)?params().tab:'summary';
+  const active=saved && params().action==='outreach'?'results':tabs.some(([key])=>key===params().tab)?params().tab:'summary';
   const tabNav='<nav class="record-tabs" aria-label="Lead sections">'+tabs.map(([key,label])=>`<a class="button ${key===active?'primary':'quiet'}" data-route href="${esc(appUrl('/leads/'+id+'?tab='+key))}"${key===active?' aria-current="page"':''}>${esc(label)}</a>`).join('')+'</nav>';
   const lastMeeting=activities.find(x=>x.kind==='meeting');
   const lastDemo=activities.find(x=>x.kind==='demo');
@@ -311,8 +331,9 @@ async function detailView(id){
   const checks=[['Owner name',lead.owner],['Phone',lead.phone||lead.whatsapp],['City',lead.city],['Niche',lead.niche],['Source',lead.source],['Product of interest',lead.product],['Website status',lead.website_state&&lead.website_state!=='Unknown'?lead.website_state:lead.website]];
   const missing=checks.filter(([,x])=>!x).map(([n])=>n);
   const checklist=missing.length?panel('Lead details: '+(checks.length-missing.length)+' of '+checks.length+' added','<p>Still missing: '+missing.map(esc).join(', ')+'.</p>'+link('Add missing details','/leads/'+id+'?tab=contact','small')):'';
-  const nextStep=!['Won','Lost'].includes(lead.stage)?panel('Next step',(current?`<strong class="next-action">${esc(current.action)}</strong><p>${esc(date(current.due_day))} ${esc(current.due_time)} IST</p>`:'<p>No follow-up scheduled.</p>')+'<div class="actions">'+shortcuts+link('Log result','/leads/'+id+'?action=outreach','primary')+'</div>'):'';
+  const nextStep=!['Won','Lost'].includes(lead.stage)?panel('Next step',(current?`<strong class="next-action">${esc(current.action)}</strong><p>${esc(date(current.due_day))} ${esc(current.due_time)} IST</p>`:'<p>No follow-up scheduled.</p>')+'<div class="actions">'+shortcuts+(active==='results'?'':link(saved?'View saved results':'Log result','/leads/'+id+'?action=outreach','primary'))+'</div>'):'';
   const content={
+    results:saved+(!['Won','Lost'].includes(lead.stage)?link('Log new call','/leads/'+id+'?action=new-call','quiet'):''),
     summary:stack(metrics(['First contact',first?date(first.business_day):'Not contacted'],['Product',lead.product||'Undecided'],...(lead.stage==='Won'&&activities.find(x=>x.kind==='won')?.details.price?[['Agreed price','₹'+activities.find(x=>x.kind==='won').details.price]]:[])),actionPicker,appointment,demoLink,checklist,
       link('Generate documents','/documents?lead='+Number(id),'small')),
     contact:stack(panel('Contact & pitch',info(fieldsDisplay.filter(([,value])=>value))),details('Edit lead details',await leadForm(lead),missing.length>0)),
