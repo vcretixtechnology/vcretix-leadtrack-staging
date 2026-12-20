@@ -5,7 +5,7 @@ import {documentPanel} from './leadtrack-documents/documents.js?v=advance-3';
 
 export const stages=['New','Contacted','Interested','Demo Sent','Meeting Booked','Won','Lost'];
 const interestBadge=value=>interests.includes(value)?`<span class="pill" data-interest="${esc(value)}">${esc(value)}</span>`:pill(value);
-const interests=['Not yet known','Hot','Warm','Cold','Not interested'];
+const interests=['Hot','Warm','Not interested'];
 export const peopleOptions=(people,label='All interns')=>[['',label],...people.map(x=>[x.id,x.name])];
 const outcomes={Call:['Answered and spoke','No answer','Switched off','Not reachable','Callback requested','Wrong number'],
   WhatsApp:['Client replied','Message sent','Message read','Callback requested','Wrong number'],
@@ -143,7 +143,7 @@ async function leadForm(row){
     pick('city','City'),pick('area','Area'),pick('owner','Owner or contact name'),pick('source','Source')),
     group('Contact',pick('phone','Phone',{type:'tel'}),pick('whatsapp','WhatsApp',{type:'tel'}),pick('alternate','Alternate number',{type:'tel'}),pick('email','Business email',{type:'email'}),pick('social','Social profile')),
     group('Website and opportunity',pick('product','Product of interest',{choices:[['','Choose later'],...products]}),pick('existing_state','Already uses a solution?',{choices:['Not sure','Yes','No']}),'<div data-existing '+(data.existing_state==='Yes'?'':'hidden')+'>'+pick('existing_name','Current solution name or URL')+'</div>',pick('website_state','Website availability',{choices:['Unknown','Yes','No']}),
-      pick('website','Website URL',{type:'url'}),pick('interest','Interest',{choices:interests}),
+      pick('website','Website URL',{type:'url'}),pick('interest','Interest',{choices:interests.includes(data.interest)?interests:[['','Choose interest…'],...interests]}),
       ...(!row&&user.role==='admin'?[pick('assignee','Assign to',{choices:peopleOptions(people,'Unassigned')})]:[]),
       pick('weaknesses','Brand weaknesses',{type:'textarea'}),pick('pitch','What to pitch',{type:'textarea'}))),
     async values=>{
