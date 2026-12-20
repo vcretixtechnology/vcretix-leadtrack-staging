@@ -107,7 +107,7 @@ async function settings(){
       table(['Date','Holiday'],data.holidays.map(x=>[esc(date(x.day)),esc(x.label)]))),
     panel('Weekly stars',form(field('basis','Star point basis',{choices:[['net','Weekly net points'],['earned','Weekly earned points excluding target deductions']],
       value:data.settings.star_basis??'net'}),set('stars'))),
-    panel('Review thresholds',form(fields(field('unanswered','Unanswered calls before Cold review',{type:'number',value:data.settings.unanswered_limit??5,required:true}),
+    panel('Review thresholds',form(fields(field('unanswered','Unanswered calls before review',{type:'number',value:data.settings.unanswered_limit??5,required:true}),
       field('overdue','Overdue calendar days before reassignment review',{type:'number',value:data.settings.overdue_limit??7,required:true})),set('thresholds'))),
     panel('Company email convention',form(field('suffix','Approved email suffix',{value:data.settings.email_suffix??'vcretix@gmail.com',required:true}),set('email'))),
     panel('Background jobs',table(['Job','Last date','Last run','Status'],data.jobs.map(x=>[esc(x.job),esc(date(x.last_day)),esc(date(x.run_at)),esc(x.error||'OK')]))+
