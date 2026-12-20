@@ -180,7 +180,8 @@ function pointReason(row){
   const label=Object.hasOwn(names,row.kind)?names[row.kind]:String(row.kind||'Adjustment');
   return row.reversal?'Reversal · '+label:label;
 }
-async function pointHistory(){
+async function pointHistory(route){
+  const embedded=route==='/profile' && user.role==='intern';
   const admin=user.role==='admin';
   if(!admin && user.role!=='intern')return heading('Access unavailable');
   const now=today(), requested=params().end;
@@ -205,8 +206,8 @@ async function pointHistory(){
     if(amount>0)credit+=amount;else debit-=amount;
     return [esc(date(row.day)),esc(pointReason(row)),esc((amount>0?'+':'')+amount)];
   });
-  const week=(label,d)=>link(label,'/points?end='+d+person,'small');
-  return heading('Point History',owner+' credits, deductions and reversals by activity date (IST).')+
+  const week=(label,d)=>link(label,(embedded?'/profile':'/points')+'?end='+d+person,'small');
+  return (embedded?'<h2>My Point History</h2>':heading('Point History',owner+' credits, deductions and reversals by activity date (IST).'))+
     (admin?panel('Filter history',picker):'')+
     stack('<div class="actions">'+week('Previous 7 days',shift(end,-7))+(end<now?week('Next 7 days',shift(end,7)>now?now:shift(end,7))+week('Latest',now):'')+'</div>',
     metrics(['Added',credit],['Deducted',debit],['Net change',credit-debit]),
@@ -437,12 +438,16 @@ async function leaderboardView(){
     leaderboardTable(rows));
 }
 async function profileView(){
-  const day=await api('today');
+  const [day,historyBlock]=await Promise.all([
+    api('today').catch(()=>null),
+    user.role==='intern'?pointHistory('/profile').catch(()=>panel('My Point History','History unavailable. '+link('Retry','/profile','small'))):''
+  ]);
   const initials=user.name.trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('');
   return heading('My profile')+stack(
     `<section class="profile-hero"><div class="portrait" aria-label="Profile photo">${esc(initials)}${user.profile.photo?`<img data-portrait="${Number(user.profile.photo)}" alt="Your profile photo" hidden>`:''}</div><div><h2>${esc(user.name)}</h2><p>${esc(user.profile.position||'Business Development Intern')} · ${esc(user.email)}</p>${pill(user.status)}</div></section>`,
+    historyBlock,
     panel('Personal details',info(['phone','city','college','course','year','languages'].filter(k=>user.profile[k]).map(k=>[profileFields[k],esc(user.profile[k])]))),
-    metrics(['Points today',day.points],['Leads added today',await dailyCount(day)??'—'],['Open follow-ups',day.items.filter(x=>x.status==='open').length]),link('Account settings','/account'));
+    day?metrics(['Points today',day.points],['Leads added today',await dailyCount(day)??'—'],['Open follow-ups',day.items.filter(x=>x.status==='open').length]):'Today’s totals unavailable.',link('Account settings','/account'));
 }
 async function accountView(){
   const requests=await api('my-requests');
