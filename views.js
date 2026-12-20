@@ -166,12 +166,14 @@ function outreachValues(values){
 const nextAction={'Answered and spoke':'Follow up on our conversation','No answer':'Call again','Switched off':'Call again','Not reachable':'Try WhatsApp','Callback requested':'Call back as requested','Wrong number':'Find the correct number'};
 function quickForm(){
   const blank={niche:'',area:'',owner:'',alternate:'',email:'',social:'',product:'',existing_state:'Not sure',existing_name:'',website_state:'Unknown',website:'',interest:'Not yet known',weaknesses:'',pitch:''};
-  return form(fields(field('brand','Business name',{required:true}),field('phone','Phone number',{type:'tel',required:true,autocomplete:'off'}),field('city','City'),field('source','Where did you find them?',{placeholder:'Google Maps, Instagram, walk-in…'}))+'<div class="dup-hint" data-dup hidden></div>',
+  return form(fields(field('brand','Business name',{required:true}),field('phone','Phone number',{type:'tel',required:true,autocomplete:'off'}))+
+    '<div class="dup-hint" data-dup hidden></div>'+
+    details('City and source (optional)',fields(field('city','City'),field('source','Where did you find them?',{placeholder:'Google Maps, Instagram, walk-in…'}))),
     async values=>{
       const response=await api('leads',{...blank,...values,whatsapp:values.phone});
       notify('Lead added. Add more details when you can.');
       await go('/leads/'+response.id+'?tab=contact');
-    },'Save lead');
+    },'Save & open lead');
 }
 async function meView(){
   const day=await api('today');
@@ -506,7 +508,7 @@ async function documentsView() {
 
 export const views={
   documents: documentsView,
-   ...adminViews,demos:()=>salesView(true),sales:()=>salesView(false),account:accountView,notifications,today:todayView,queue:queueView,add:async()=>user.role==='admin'?heading('Add lead','Enter the business and at least one usable number.')+panel('Lead details',await leadForm()):heading('Add lead','Four quick details. You can add the rest after saving.')+panel('New lead',quickForm()),me:meView,
+   ...adminViews,demos:()=>salesView(true),sales:()=>salesView(false),account:accountView,notifications,today:todayView,queue:queueView,add:async()=>user.role==='admin'?heading('Add lead','Enter the business and at least one usable number.')+panel('Lead details',await leadForm()):heading('Add lead','Enter the business name and phone number. Save to open the lead dashboard.')+panel('New lead',quickForm()),me:meView,
   leads:route=>/^\/leads\/\d+$/.test(route)?detailView(Number(route.split('/')[2])):leadList(),
   search:()=>leadList(true),performance:performanceView,leaderboard:leaderboardView,profile:profileView
 };
