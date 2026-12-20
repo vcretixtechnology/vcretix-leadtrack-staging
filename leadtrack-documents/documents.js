@@ -26,7 +26,7 @@ async function asset(name, parse) {
   return response[parse]();
 }
 
-export async function createDocument(kind, values, pdfLib, load = asset) {
+export async function createDocument(kind, values, pdfLib, load = asset, reserve) {
   const v = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, clean(value)]));
   if (!v.brand || !v.phone) throw new Error('Enter the brand name and phone number.');
   const {PDFDocument, StandardFonts} = pdfLib;
@@ -56,21 +56,19 @@ export async function createDocument(kind, values, pdfLib, load = asset) {
     draw(v.phone, 36, 238, 250);
     draw(v.email, 36, 253, 250);
     draw(v.address, 36, 268, 250);
-    draw(v.reference, 359, 208, 200);
+
     draw(v.date && showDate(v.date), 359, 223, 200);
     draw(v.project, 359, 238, 200);
-    draw(balance === 0 ? 'Paid' : received > 0 ? 'Partially paid' : total === null ? '' : 'Payment due', 381, 253, 178);
+    draw(balance === 0 ? 'Paid' : received > 0 ? 'Partially paid' : total === null ? '' : 'Unpaid', 381, 253, 178);
     draw(v.description || v.project, 36, 354, 335);
     draw(total === null ? '' : '1', 388, 354, 30);
     for (const [y, amount] of [[354, total], [433, total], [461, received], [489, balance], [517, balance]]) {
       draw(amount === null ? '' : money(amount), 557, y, 190, 10, true);
     }
-    const notes = [
-      domainNotes.get(v.domain),
-      v.due && 'Payment due ' + showDate(v.due),
-      v.notes
-    ].filter(Boolean);
-    notes.forEach((note, index) => draw(note, 36, 568 + index * 13, 520));
+    draw(domainNotes.get(v.domain), 36, 568, 520);
+    const reference = await reserve();
+    if (!/^VCT-[A-F0-9]{12}$/.test(reference)) throw new Error('Could not reserve an invoice number. Please retry.');
+    draw(reference, 359, 208, 200);
   } else {
     const rows = await load('agreement-lines.json', 'json');
     const advance = total === null ? null : Math.round(total / 2);
@@ -102,33 +100,43 @@ export async function createDocument(kind, values, pdfLib, load = asset) {
   return pdf.save();
 }
 
-export function documentPanel({lead, activities, today, panel, details, fields, field, form, notify}) {
+export function documentPanel({lead, activities, api, today, panel, details, fields, field, form, notify}) {
   const price = activities.find(item => item.kind === 'won')?.details?.price;
-  const shared = () => [
+  const projects = ['Billing system', 'Website', 'Logos', 'Social media package'];
+  const selected = projects.find(name => (lead.product || '').toLowerCase().startsWith(name.toLowerCase().replace(/s$/, '')));
+  const shared = invoice => [
     field('brand', 'Brand name', {value: lead.brand, required: true}),
     field('phone', 'Phone number', {type: 'tel', value: lead.phone || lead.whatsapp || lead.alternate, required: true}),
     field('person', 'Client representative', {value: lead.owner}),
     field('email', 'Client email', {value: lead.email, type: 'email'}),
     field('address', 'Billing address'),
-    field('project', 'Project', {value: lead.product}),
+    field('project', 'Project', invoice ? {
+      choices: [['', 'Select project'], ...projects], value: selected || ''
+    } : {value: lead.product}),
     field('total', 'Project value (INR)', {value: price == null ? '' : String(price)})
   ];
-  const download = kind => async values => {
+  const download = kind => async (values, element) => {
     const pdfLib = await import('./pdf-lib.min.js');
-    const bytes = await createDocument(kind, values, pdfLib);
+    const reserve = async () => {
+      const requestKey = element.dataset.invoiceRequest ||= crypto.randomUUID();
+      const result = await api('invoice-number', {requestKey});
+      return result.reference;
+    };
+    const bytes = await createDocument(kind, values, pdfLib, asset, reserve);
     const url = URL.createObjectURL(new Blob([bytes], {type: 'application/pdf'}));
     const link = document.createElement('a');
     link.href = url;
     link.download = kind + '-' + values.brand.trim().replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 70) + '.pdf';
     document.body.append(link);
     link.click();
+    delete element.dataset.invoiceRequest;
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     notify('PDF generated.');
   };
   return panel('Documents',
-    details('Generate invoice', form(fields(...shared(),
-      field('reference', 'Invoice number'), field('date', 'Issue date', {type: 'date', value: today()}),
+    details('Generate invoice', form(fields(...shared(true),
+      field('date', 'Issue date', {type: 'date', value: today()}),
       field('description', 'Service description'), field('received', 'Advance actually received (INR)'),
       `<fieldset class="full"><legend>Domain registration (optional)</legend>
         <div class="actions">
@@ -136,7 +144,7 @@ export function documentPanel({lead, activities, today, panel, details, fields, 
           <label class="check"><input type="checkbox" name="domain" value="excluded" data-domain-choice>Domain excluded</label>
         </div>
       </fieldset>`,
-      field('due', 'Payment due date', {type: 'date'}), field('notes', 'Payment terms and notes')
+
     ), download('invoice'), 'Download invoice PDF')) +
     details('Generate agreement', form(fields(...shared(),
       field('reference', 'Agreement reference'), field('date', 'Effective date', {type: 'date'}),
