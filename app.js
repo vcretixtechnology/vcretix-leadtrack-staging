@@ -354,7 +354,7 @@ function prepareLeadActions(){
     if((params().action==='outreach' && label==='Log result') || (params().action==='new-call' && label==='Log new call')){history.replaceState(null,'',appUrl('/leads/'+path().split('/').pop()));queueMicrotask(()=>{if(dialog.isConnected)dialog.showModal();});}
   }
   const main=['Log result','Log new call','Schedule follow-up','Reschedule follow-up','Reopen lead'];
-  const rest=[...choices.children].filter(b=>!main.includes(b.dataset.label));
+  const rest=[...choices.children].filter(b=>!main.includes(b.dataset.label) && !b.dataset.label.startsWith('Invoice sent?'));
   if(rest.length){const more=document.createElement('details');more.className='more-actions';more.innerHTML='<summary class="button quiet">More actions</summary>';more.append(...rest);choices.append(more);}
   panel.append(choices);
 }
