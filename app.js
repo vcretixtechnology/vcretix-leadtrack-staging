@@ -133,12 +133,13 @@ function auth(route){
 const nav={
   admin:[['Overview','overview'],['All Leads','leads'],['Demos','demos'],['Sales & products','sales'],['Document generator','documents'],['Follow-ups','queue'],['Interns','interns'],['Approvals','approvals'],['Targets & Points','targets'],
     ['Reports','reports'],['Import & Export','transfer'],['Settings','settings'],['Leaderboard','leaderboard'],['Notifications','notifications']],
-  intern:[['Today','today'],['My leads','leads'],['Add lead','add'],['Document generator','documents'],['Follow-ups','queue'],['My performance','performance'],['Leaderboard','leaderboard'],['Notifications','notifications'],['My profile','profile'],['Account settings','account'],['Me','me']]
+  intern:[['Today','today'],['My leads','leads'],['Add lead','add'],['Document generator','documents'],['Follow-ups','queue'],['My performance','performance'],['Point History','points'],['Leaderboard','leaderboard'],['Notifications','notifications'],['My profile','profile'],['Account settings','account'],['Me','me']]
 };
 const adminGroups=[['Work',['overview','leads','documents','queue','notifications']],['Sales',['demos','sales']],['Team',['interns','approvals','targets','leaderboard']],['Admin',['reports','transfer','settings']]];
-const internGroups=[['Outreach',['today','leads','add','documents','queue']],['Performance',['performance','leaderboard']],['Account',['notifications','profile','account']]];
+const internGroups=[['Outreach',['today','leads','add','documents','queue']],['Performance',['performance','points','leaderboard']],['Account',['notifications','profile','account']]];
 const openGroups=new Set(adminGroups.map(([group])=>group));
 const navigationIcons = {
+  points:'M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 2',
   overview: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   today: 'M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 15l3 3 5-5',
   leads: 'M4 4h16v16H4z M8 9h8 M8 13h8 M8 17h4',
@@ -194,7 +195,7 @@ const menuIcon='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-w
 function shell(route,html){
   const section=route.split('/')[1];
   const current=key=>section===key;
-  const mobileCurrent=key=>current(key)||(key==='me'&&['documents','queue','performance','leaderboard','profile','account','notifications'].includes(section));
+  const mobileCurrent=key=>current(key)||(key==='me'&&['documents','queue','performance','points','leaderboard','profile','account','notifications'].includes(section));
   return `<div class="layout" data-workspace="${user.role}"><aside class="sidebar" id="navigation">${logoBlock()}<nav aria-label="LeadTrack">${navHtml(current)}</nav><div class="workspace-badge"><span class="avatar">${esc(user.name.split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase())}</span><div><strong>${esc(user.name)}</strong><small>${user.role==='admin'?'Administrator':'Intern'}</small></div></div></aside>`+
     `<div><header class="topbar"><p><span class="workspace-label">${user.role==='admin'?'Admin workspace':'Intern workspace'}</span>${esc((nav[user.role].find(([,key])=>current(key))?.[0])??'LeadTrack')}</p><div class="actions"><a class="button small" data-route aria-label="Notifications" href="${appUrl('/notifications')}">${navIcon("notifications")}<span>Notifications</span></a><button class="button small quiet nav-toggle" type="button" data-menu aria-controls="navigation" aria-expanded="false">${menuIcon} Menu</button><button class="button small quiet" type="button" data-logout>Sign out</button></div></header><main class="content" id="main">${html}</main>${user.role==='intern'?'<nav class="mobile-tabs" aria-label="Quick navigation">'+[['Today','today'],['Leads','leads'],['Add','add'],['Me','me']].map(([l,k])=>link(l,'/'+k,mobileCurrent(k)?'primary':'quiet')).join('')+'</nav>':''}</div></div>`;
 }
