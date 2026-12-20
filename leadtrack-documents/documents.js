@@ -48,9 +48,17 @@ export async function createDocument(kind, values, pdfLib, load = asset, reserve
 
   const total = cents(v.total, 'Project value');
   if (kind === 'invoice') {
-    const received = cents(v.received, 'Advance received');
-    if (received !== null && total !== null && received > total) throw new Error('Advance received exceeds the project value.');
-    const balance = total === null ? null : total - (received ?? 0);
+    const amount = cents(v.advanceAmount, 'Advance amount');
+    const paid = v.advanceStatus === 'paid';
+    const unpaid = v.advanceStatus === 'unpaid';
+    if (amount !== null && !paid && !unpaid) throw new Error('Select Paid or Unpaid for the advance amount.');
+    if (amount !== null && total !== null && amount > total) throw new Error('Advance exceeds the project value.');
+    if (paid && amount === 0) throw new Error('Enter a positive paid amount or select Unpaid.');
+    const received = paid ? amount : unpaid ? 0 : null;
+    const balance = total === null || (paid && amount === null) ? null : total - (received ?? 0);
+    let status = '';
+    if (paid) status = balance === 0 ? 'Paid in full' : 'Advance paid';
+    else if (unpaid) status = 'Advance unpaid';
     draw(v.brand, 36, 208, 250);
     draw(v.person, 63, 223, 222);
     draw(v.phone, 36, 238, 250);
@@ -59,13 +67,16 @@ export async function createDocument(kind, values, pdfLib, load = asset, reserve
 
     draw(v.date && showDate(v.date), 359, 223, 200);
     draw(v.project, 359, 238, 200);
-    draw(balance === 0 ? 'Paid' : received > 0 ? 'Partially paid' : total === null ? '' : 'Unpaid', 381, 253, 178);
+    draw(status, 381, 253, 178);
     draw(v.description || v.project, 36, 354, 335);
     draw(total === null ? '' : '1', 388, 354, 30);
     for (const [y, amount] of [[354, total], [433, total], [461, received], [489, balance], [517, balance]]) {
       draw(amount === null ? '' : money(amount), 557, y, 190, 10, true);
     }
     draw(domainNotes.get(v.domain), 36, 568, 520);
+    if (unpaid && amount !== null) {
+      draw('Advance requested (unpaid): INR ' + money(amount), 36, 582, 520);
+    }
     const reference = await reserve();
     if (!/^VCT-[A-F0-9]{12}$/.test(reference)) throw new Error('Could not reserve an invoice number. Please retry.');
     draw(reference, 359, 208, 200);
@@ -136,8 +147,12 @@ export function documentPanel({lead, activities, api, today, panel, details, fie
   };
   return panel('Documents',
     details('Generate invoice', form(fields(...shared(true),
+      field('advanceStatus', 'Advance status', {choices: [
+        ['', 'Not specified'], ['paid', 'Paid'], ['unpaid', 'Unpaid']
+      ]}),
+      field('advanceAmount', 'Advance amount (INR)'),
       field('date', 'Issue date', {type: 'date', value: today()}),
-      field('description', 'Service description'), field('received', 'Advance actually received (INR)'),
+      field('description', 'Service description'),
       `<fieldset class="full"><legend>Domain registration (optional)</legend>
         <div class="actions">
           <label class="check"><input type="checkbox" name="domain" value="included" data-domain-choice>Domain included</label>
