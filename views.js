@@ -1,6 +1,7 @@
 import { appUrl,routeSearch, downloadApi,api,base,today,user,params,esc,leadLink,link,date,pct,heading,panel,stack,details,pill,metrics,table,empty,info,fields,field,select,check,
   form,post,fileData,notify,go,queryGo,reload,refreshSession,profileFields} from './app.js';
 import {adminViews} from './admin.js';
+import {documentPanel} from './leadtrack-documents/documents.js';
 
 export const stages=['New','Contacted','Interested','Demo Sent','Meeting Booked','Won','Lost'];
 const interestBadge=value=>interests.includes(value)?`<span class="pill" data-interest="${esc(value)}">${esc(value)}</span>`:pill(value);
@@ -175,8 +176,8 @@ function showLostAnimation(){
       {transform:'translateY(0)',opacity:0},
       {opacity:0.9,offset:0.15},
       {opacity:0.9,offset:0.65},
-      {transform:`translateY(${Math.min(window.innerHeight*0.55,500)+48}px) rotate(${index%2===0?-18:18}deg)`,opacity:0}
-    ],{duration:1050,delay:index*65,easing:'ease-in'});
+      {transform:`translateY(${Math.min(window.innerHeight*0.95,1100)+48}px) rotate(${index%2===0?-18:18}deg)`,opacity:0}
+    ],{duration:1900,delay:index*65,easing:'ease-in'});
     fall.finished.then(()=>emoji.remove(),()=>emoji.remove());
   }
 }
@@ -184,10 +185,12 @@ function actionForm(lead,type,label,inputs,transform=x=>x){
   return form(inputs,async (values,element)=>{
     const requestKey=element.dataset.requestKey ||= crypto.randomUUID();
     const result=await api('leads/'+lead.id+'/action',{...await transform(values),type,requestKey});
-    const lost=result.stage==='Lost'&&lead.stage!=='Lost';
-    notify(lost?'Lead marked as lost.':'Lead activity saved.');
+    const closing = type === 'lost' || (type === 'outreach' && values.interest === 'Not interested');
+    const stage = result?.stage ?? result?.lead?.stage;
+    const lost = lead.stage !== 'Lost' && (stage === 'Lost' || (!stage && closing));
+    notify(lost ? 'Lead marked as lost.' : 'Lead activity saved.');
+    if (lost) showLostAnimation();
     await reload();
-    if(lost)showLostAnimation();
   },label);
 }
 async function detailView(id){
@@ -290,7 +293,8 @@ async function detailView(id){
   const checklist=missing.length?panel('Lead details: '+(checks.length-missing.length)+' of '+checks.length+' added','<p>Still missing: '+missing.map(esc).join(', ')+'.</p>'+link('Add missing details','/leads/'+id+'?tab=contact','small')):'';
   const nextStep=!['Won','Lost'].includes(lead.stage)?panel('Next step',(current?`<strong class="next-action">${esc(current.action)}</strong><p>${esc(date(current.due_day))} ${esc(current.due_time)} IST</p>`:'<p>No follow-up scheduled.</p>')+'<div class="actions">'+shortcuts+link('Log result','/leads/'+id+'?action=outreach','primary')+'</div>'):'';
   const content={
-    summary:stack(metrics(['First contact',first?date(first.business_day):'Not contacted'],['Product',lead.product||'Undecided'],...(lead.stage==='Won'&&activities.find(x=>x.kind==='won')?.details.price?[['Agreed price','₹'+activities.find(x=>x.kind==='won').details.price]]:[])),actionPicker,appointment,demoLink,checklist),
+    summary:stack(metrics(['First contact',first?date(first.business_day):'Not contacted'],['Product',lead.product||'Undecided'],...(lead.stage==='Won'&&activities.find(x=>x.kind==='won')?.details.price?[['Agreed price','₹'+activities.find(x=>x.kind==='won').details.price]]:[])),actionPicker,appointment,demoLink,checklist,
+      documentPanel({lead, activities, today, panel, details, fields, field, form, notify})),
     contact:stack(panel('Contact & pitch',info(fieldsDisplay.filter(([,value])=>value))),details('Edit lead details',await leadForm(lead),missing.length>0)),
     history:stack(history),
     manage:stack(admin)

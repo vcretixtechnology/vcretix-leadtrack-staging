@@ -1,0 +1,146 @@
+const lateTerms = [
+  'The Client has three calendar days after the final payment due date to pay the outstanding balance.',
+  'After that period, a one-time charge of 15% of the unpaid, undisputed final balance may apply,',
+  'to the extent permitted by applicable law. The charge does not compound or recur.',
+  'The Provider shall send written notice showing the unpaid balance and the late charge.',
+  'The Client shall promptly notify the Provider of any invoice dispute and pay the undisputed portion.'
+];
+const domainNotes = new Map([
+  ['included', 'Domain registration is included in the invoice total.'],
+  ['excluded', 'Domain registration is excluded from the invoice total.']
+]);
+const money = cents => (cents / 100).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const showDate = value => value.split('-').reverse().join('/');
+const clean = value => String(value ?? '').trim().replace(/\s+/g, ' ');
+const customerLine = (label, value) => value ? label + value : '';
+
+function cents(value, label) {
+  if (!value) return null;
+  if (!/^\d{1,9}(\.\d{1,2})?$/.test(value)) throw new Error(label + ' must be a non-negative INR amount with up to two decimal places.');
+  return Math.round(Number(value) * 100);
+}
+
+async function asset(name, parse) {
+  const response = await fetch(new URL(name, import.meta.url));
+  if (!response.ok) throw new Error('The document template could not be loaded.');
+  return response[parse]();
+}
+
+export async function createDocument(kind, values, pdfLib, load = asset) {
+  const v = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, clean(value)]));
+  if (!v.brand || !v.phone) throw new Error('Enter the brand name and phone number.');
+  const {PDFDocument, StandardFonts} = pdfLib;
+  const pdf = await PDFDocument.load(await load(kind + '.pdf', 'arrayBuffer'));
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const page = pdf.getPage(0);
+  function draw(value, x, y, width, size = 10, right = false) {
+    if (!value) return;
+    let measured;
+    try {
+      measured = font.widthOfTextAtSize(value, size);
+    } catch {
+      throw new Error('A character in the document cannot be printed by this template. Use Latin letters and standard punctuation.');
+    }
+    const fitted = measured > width ? size * width / measured : size;
+    if (fitted < 7.5) throw new Error('One of the entries is too long for the template. Shorten it and try again.');
+    page.drawText(value, {x: right ? x - font.widthOfTextAtSize(value, fitted) : x, y: page.getHeight() - y, size: fitted, font});
+  }
+
+  const total = cents(v.total, 'Project value');
+  if (kind === 'invoice') {
+    const received = cents(v.received, 'Advance received');
+    if (received !== null && total !== null && received > total) throw new Error('Advance received exceeds the project value.');
+    const balance = total === null ? null : total - (received ?? 0);
+    draw(v.brand, 36, 208, 250);
+    draw(v.person, 63, 223, 222);
+    draw(v.phone, 36, 238, 250);
+    draw(v.email, 36, 253, 250);
+    draw(v.address, 36, 268, 250);
+    draw(v.reference, 359, 208, 200);
+    draw(v.date && showDate(v.date), 359, 223, 200);
+    draw(v.project, 359, 238, 200);
+    draw(balance === 0 ? 'Paid' : received > 0 ? 'Partially paid' : total === null ? '' : 'Payment due', 381, 253, 178);
+    draw(v.description || v.project, 36, 354, 335);
+    draw(total === null ? '' : '1', 388, 354, 30);
+    for (const [y, amount] of [[354, total], [433, total], [461, received], [489, balance], [517, balance]]) {
+      draw(amount === null ? '' : money(amount), 557, y, 190, 10, true);
+    }
+    const notes = [
+      domainNotes.get(v.domain),
+      v.due && 'Payment due ' + showDate(v.due),
+      v.notes
+    ].filter(Boolean);
+    notes.forEach((note, index) => draw(note, 36, 568 + index * 13, 520));
+  } else {
+    const rows = await load('agreement-lines.json', 'json');
+    const advance = total === null ? null : Math.round(total / 2);
+    const balance = total === null ? null : total - advance;
+    const lines = [
+      [customerLine('Agreement reference: ', v.reference), customerLine('Effective date: ', v.date && showDate(v.date))].filter(Boolean).join('     '),
+      customerLine('Legal name / trading name: ', v.provider),
+      customerLine('Authorized representative: ', v.signer),
+      customerLine('Address: ', v.providerAddress),
+      customerLine('Email / contact: ', v.providerContact),
+      'Legal / business name: ' + v.brand,
+      customerLine('Authorized representative: ', v.person),
+      customerLine('Address: ', v.address),
+      [customerLine('Email: ', v.email), 'Contact: ' + v.phone].filter(Boolean).join('  |  '),
+      customerLine('Website / project: ', v.project),
+      customerLine('Approved quotation / scope reference: ', v.quote),
+      customerLine('Deliverables, pages and features: ', v.scope),
+      customerLine('Estimated delivery: ', v.delivery),
+      customerLine('Included revision rounds: ', v.revisions),
+      customerLine('Post-launch defect support: ', v.support),
+      total === null ? '' : 'Total agreed project fee: INR ' + money(total),
+      customerLine('Applicable taxes (if any): ', v.taxes),
+      'Advance (50%)' + (advance === null ? '' : ': INR ' + money(advance)) + ' — due upon signing or advance invoice, before work begins.',
+      'Final balance (50%)' + (balance === null ? '' : ': INR ' + money(balance)) + ' — due upon completion and notice that the website is ready for handover. Final',
+      ...lateTerms
+    ];
+    rows.forEach(([x, y], index) => draw(lines[index], x, y, 510, 9));
+  }
+  return pdf.save();
+}
+
+export function documentPanel({lead, activities, today, panel, details, fields, field, form, notify}) {
+  const price = activities.find(item => item.kind === 'won')?.details?.price;
+  const shared = () => [
+    field('brand', 'Brand name', {value: lead.brand, required: true}),
+    field('phone', 'Phone number', {type: 'tel', value: lead.phone || lead.whatsapp || lead.alternate, required: true}),
+    field('person', 'Client representative', {value: lead.owner}),
+    field('email', 'Client email', {value: lead.email, type: 'email'}),
+    field('address', 'Billing address'),
+    field('project', 'Project', {value: lead.product}),
+    field('total', 'Project value (INR)', {value: price == null ? '' : String(price)})
+  ];
+  const download = kind => async values => {
+    const pdfLib = await import('./pdf-lib.min.js');
+    const bytes = await createDocument(kind, values, pdfLib);
+    const url = URL.createObjectURL(new Blob([bytes], {type: 'application/pdf'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = kind + '-' + values.brand.trim().replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 70) + '.pdf';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    notify('PDF generated.');
+  };
+  return panel('Documents',
+    details('Generate invoice', form(fields(...shared(),
+      field('reference', 'Invoice number'), field('date', 'Issue date', {type: 'date', value: today()}),
+      field('description', 'Service description'), field('received', 'Advance actually received (INR)'),
+      field('domain', 'Domain registration', {choices: [
+        ['', 'Not specified'], ['included', 'Included in price'], ['excluded', 'Excluded from price']
+      ]}),
+      field('due', 'Payment due date', {type: 'date'}), field('notes', 'Payment terms and notes')
+    ), download('invoice'), 'Download invoice PDF')) +
+    details('Generate agreement', form(fields(...shared(),
+      field('reference', 'Agreement reference'), field('date', 'Effective date', {type: 'date'}),
+      field('provider', 'Provider legal or trading name'), field('signer', 'Provider representative'),
+      field('providerAddress', 'Provider address'), field('providerContact', 'Provider email and phone'),
+      field('quote', 'Quotation or scope reference'), field('scope', 'Deliverables and features'),
+      field('delivery', 'Estimated delivery'), field('revisions', 'Included revision rounds'),
+      field('support', 'Post-launch defect support'), field('taxes', 'Tax treatment')
+    ), download('agreement'), 'Download agreement PDF')));
+}
