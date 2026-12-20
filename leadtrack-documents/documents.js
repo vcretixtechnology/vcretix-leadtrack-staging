@@ -145,7 +145,7 @@ export function documentPanel({lead, activities, api, today, panel, details, fie
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     notify('PDF generated.');
   };
-  return panel('Documents',
+  return '<div class="document-options">' + (
     details('Generate invoice', form(fields(...shared(true),
       field('advanceStatus', 'Advance status', {choices: [
         ['', 'Not specified'], ['paid', 'Paid'], ['unpaid', 'Unpaid']
@@ -168,5 +168,5 @@ export function documentPanel({lead, activities, api, today, panel, details, fie
       field('quote', 'Quotation or scope reference'), field('scope', 'Deliverables and features'),
       field('delivery', 'Estimated delivery'), field('revisions', 'Included revision rounds'),
       field('support', 'Post-launch defect support'), field('taxes', 'Tax treatment')
-    ), download('agreement'), 'Download agreement PDF')));
+    ), download('agreement'), 'Download agreement PDF'))) + '</div>';
 }

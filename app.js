@@ -138,8 +138,41 @@ const nav={
 const adminGroups=[['Work',['overview','leads','documents','queue','notifications']],['Sales',['demos','sales']],['Team',['interns','approvals','targets','leaderboard']],['Admin',['reports','transfer','settings']]];
 const internGroups=[['Outreach',['today','leads','add','documents','queue']],['Performance',['performance','leaderboard']],['Account',['notifications','profile','account']]];
 const openGroups=new Set(adminGroups.map(([group])=>group));
+const navigationIcons = {
+  overview: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  today: 'M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 15l3 3 5-5',
+  leads: 'M4 4h16v16H4z M8 9h8 M8 13h8 M8 17h4',
+  add: 'M12 4v16 M4 12h16',
+  documents: 'M5 3h9l5 5v13H5z M14 3v6h5 M9 13h6 M9 17h5',
+  queue: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 7v5l3 2',
+  notifications: 'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4z M10 21h4',
+  demos: 'M3 5h18v14H3z M10 9v6l5-3z',
+  sales: 'M3 18l7-7 4 4 7-10 M15 5h6v6',
+  interns: 'M16 21v-2a7 6 0 0 0-14 0v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M17 4q6 3 0 7 M18 14q4 1 4 7',
+  approvals: 'M4 4h16v16H4z M8 12l3 3 6-6',
+  targets: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+  leaderboard: 'M3 20V10h6v10 M9 20V4h6v16 M15 20v-7h6v7 M2 20h20',
+  reports: 'M4 4v16h16 M8 15v-4 M13 15V5 M18 15V9',
+  transfer: 'M3 8h17l-4-4 M21 16H4l4 4',
+  profile: 'M20 21a8 7 0 0 0-16 0 M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+  settings: 'M3 7h5m4 0h9 M3 17h9m4 0h5 M8 5h4v4H8z M12 15h4v4h-4z'
+};
+function navIcon(key) {
+  const path = navigationIcons[key] || (key === 'performance' ? navigationIcons.reports : navigationIcons.settings);
+  return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+}
+function closeNavigation() {
+  app.querySelector('.sidebar.open')?.classList.remove('open');
+  app.querySelector('[data-menu]')?.setAttribute('aria-expanded','false');
+}
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && app.querySelector('.sidebar.open')) {
+    closeNavigation();
+    app.querySelector('[data-menu]')?.focus();
+  }
+});
 function navHtml(current){
-  const item=([label,key])=>`<a data-route href="${appUrl('/'+key)}"${current(key)?' aria-current="page"':''}>${esc(label)}</a>`;
+  const item=([label,key])=>`<a data-route href="${appUrl('/'+key)}"${current(key)?' aria-current="page"':''}>${navIcon(key)}${esc(label)}</a>`;
   if(user.role!=='admin')return internGroups.map(([group,keys])=>
     '<section class="nav-section"><h2>'+esc(group)+'</h2>'+nav.intern.filter(([,key])=>keys.includes(key)).map(item).join('')+'</section>').join('');
   return adminGroups.map(([group,keys])=>{
@@ -161,9 +194,9 @@ const menuIcon='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-w
 function shell(route,html){
   const section=route.split('/')[1];
   const current=key=>section===key;
-  const mobileCurrent=key=>current(key)||(key==='me'&&['queue','performance','leaderboard','profile','account','notifications'].includes(section));
+  const mobileCurrent=key=>current(key)||(key==='me'&&['documents','queue','performance','leaderboard','profile','account','notifications'].includes(section));
   return `<div class="layout" data-workspace="${user.role}"><aside class="sidebar" id="navigation">${logoBlock()}<nav aria-label="LeadTrack">${navHtml(current)}</nav><div class="workspace-badge"><span class="avatar">${esc(user.name.split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase())}</span><div><strong>${esc(user.name)}</strong><small>${user.role==='admin'?'Administrator':'Intern'}</small></div></div></aside>`+
-    `<div><header class="topbar"><p><span class="workspace-label">${user.role==='admin'?'Admin workspace':'Intern workspace'}</span>${esc((nav[user.role].find(([,key])=>current(key))?.[0])??'LeadTrack')}</p><div class="actions"><a class="button small" data-route aria-label="Notifications" href="${appUrl('/notifications')}">Notifications</a><button class="button small quiet nav-toggle" type="button" data-menu aria-controls="navigation" aria-expanded="false">${menuIcon} Menu</button><button class="button small quiet" type="button" data-logout>Sign out</button></div></header><main class="content" id="main">${html}</main>${user.role==='intern'?'<nav class="mobile-tabs" aria-label="Quick navigation">'+[['Today','today'],['Leads','leads'],['Add','add'],['Me','me']].map(([l,k])=>link(l,'/'+k,mobileCurrent(k)?'primary':'quiet')).join('')+'</nav>':''}</div></div>`;
+    `<div><header class="topbar"><p><span class="workspace-label">${user.role==='admin'?'Admin workspace':'Intern workspace'}</span>${esc((nav[user.role].find(([,key])=>current(key))?.[0])??'LeadTrack')}</p><div class="actions"><a class="button small" data-route aria-label="Notifications" href="${appUrl('/notifications')}">${navIcon("notifications")}<span>Notifications</span></a><button class="button small quiet nav-toggle" type="button" data-menu aria-controls="navigation" aria-expanded="false">${menuIcon} Menu</button><button class="button small quiet" type="button" data-logout>Sign out</button></div></header><main class="content" id="main">${html}</main>${user.role==='intern'?'<nav class="mobile-tabs" aria-label="Quick navigation">'+[['Today','today'],['Leads','leads'],['Add','add'],['Me','me']].map(([l,k])=>link(l,'/'+k,mobileCurrent(k)?'primary':'quiet')).join('')+'</nav>':''}</div></div>`;
 }
 function prepareInputs(){
   calendars(app);
@@ -171,12 +204,6 @@ function prepareInputs(){
     const b=document.createElement('button');b.type='button';b.className='pw-toggle';b.textContent='Show';b.setAttribute('aria-label','Show password');
     b.onclick=()=>{const show=input.type==='password';input.type=show?'text':'password';b.textContent=show?'Hide':'Show';};
     input.parentElement.classList.add('has-toggle');input.after(b);
-  }
-  if(!matchMedia('(prefers-reduced-motion:reduce)').matches)for(const el of app.querySelectorAll?.('.stat-value,.metric strong,.count')||[]){
-    const text=el.textContent.trim();if(!/^\d{1,6}$/.test(text))continue;
-    const end=Number(text),t0=performance.now();
-    const step=t=>{const k=Math.min(1,(t-t0)/700);el.textContent=Math.round(end*(1-(1-k)**3));if(k<1)requestAnimationFrame(step);};
-    requestAnimationFrame(step);
   }
   const preview=app.querySelector?.('[data-target-preview]');
   if(preview){const f=preview.closest('form'), show=()=>{preview.textContent=(f.elements.person.selectedOptions[0].textContent)+' · '+(f.elements.amount.value||'Exempt')+' · '+(f.elements.exact.value?'One day only':'Recurring weekdays')+' · '+f.elements.day.value;};f.oninput=f.onchange=show;show();}
@@ -462,6 +489,7 @@ app.addEventListener('click',async event=>{
     try { await downloadApi(download.dataset.download); } catch (error) { notify(error.message); }
     return;
   }
+  if (!event.target.closest('#navigation, [data-menu]')) closeNavigation();
   const menu=event.target.closest('[data-menu]');
   if(menu)menu.setAttribute('aria-expanded',String(document.querySelector('.sidebar').classList.toggle('open')));
   try{
