@@ -175,10 +175,34 @@ function quickForm(){
       await go('/leads/'+response.id+'?tab=contact');
     },'Save & open lead');
 }
+function pointReason(row){
+  const names={qualified:'Qualified lead',interested:'Interested lead',demo:'Demo',meeting:'Meeting',won:'Deal won',miss:'Missed daily target',followup_miss:'Missed follow-up'};
+  const label=Object.hasOwn(names,row.kind)?names[row.kind]:String(row.kind||'Adjustment');
+  return row.reversal?'Reversal · '+label:label;
+}
+async function pointHistory(){
+  if(user.role!=='intern')return heading('Intern access only');
+  const now=today(), requested=params().end;
+  const shift=(day,n)=>new Date(Date.parse(day+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
+  const end=/^20\d\d-\d\d-\d\d$/.test(requested)&&requested<=now&&Number.isFinite(Date.parse(requested))&&shift(requested,0)===requested?requested:now;
+  const start=shift(end,-6);
+  const {ledger}=await api('performance?from='+start+'&to='+end);
+  let credit=0,debit=0;
+  const rows=ledger.map(row=>{
+    const amount=Number(row.amount);
+    if(amount>0)credit+=amount;else debit-=amount;
+    return [esc(date(row.day)),esc(pointReason(row)),esc((amount>0?'+':'')+amount)];
+  });
+  const week=(label,d)=>link(label,'/points?end='+d,'small');
+  return heading('Point History','Your credits, deductions and reversals by activity date (IST).')+
+    stack('<div class="actions">'+week('Previous 7 days',shift(end,-7))+(end<now?week('Next 7 days',shift(end,7)>now?now:shift(end,7))+week('Latest',now):'')+'</div>',
+    metrics(['Added',credit],['Deducted',debit],['Net change',credit-debit]),
+    panel(date(start)+' – '+date(end),table(['Date','Reason','Points'],rows,'No point changes in these seven days.')+'<p class="muted">Net change includes reversals and can be negative. The performance total has a minimum of zero.</p>'));
+}
 async function meView(){
   const day=await api('today');
   return heading('Me',user.name)+stack(metrics(['Points today',day.points],['Leads added today',await dailyCount(day)??'—'],['Open follow-ups',day.items.filter(x=>x.status==='open').length]),
-    '<div class="menu-list">'+[['Document generator','/documents'],['Follow-ups','/queue'],['My performance dashboard','/performance'],['Leaderboard','/leaderboard'],['My profile','/profile'],['Account settings','/account']].map(([l,u])=>link(l,u)).join('')+'</div>');
+    '<div class="menu-list">'+[['Document generator','/documents'],['Follow-ups','/queue'],['My performance dashboard','/performance'],['Point History','/points'],['Leaderboard','/leaderboard'],['My profile','/profile'],['Account settings','/account']].map(([l,u])=>link(l,u)).join('')+'</div>');
 }
 const next=(required=true)=>presets+fields(field('day','Next follow-up date (IST)',{type:'date',required}),field('time','Time (optional, IST)',{type:'time'}),field('action','Next action',{required}));
 const evidence=()=>field('file','Private evidence',{type:'file',accept:'image/png,image/jpeg,image/webp,application/pdf'});
@@ -531,5 +555,5 @@ export const views={
   documents: documentsView,
    ...adminViews,demos:()=>salesView(true),sales:()=>salesView(false),account:accountView,notifications,today:todayView,queue:queueView,add:async()=>user.role==='admin'?heading('Add lead','Enter the business and at least one usable number.')+panel('Lead details',await leadForm()):heading('Add lead','Enter the business name and phone number. Save to open the lead dashboard.')+panel('New lead',quickForm()),me:meView,
   leads:route=>/^\/leads\/\d+$/.test(route)?detailView(Number(route.split('/')[2])):leadList(),
-  search:()=>leadList(true),performance:performanceView,leaderboard:leaderboardView,profile:profileView
+  search:()=>leadList(true),performance:performanceView,points:pointHistory,leaderboard:leaderboardView,profile:profileView
 };
