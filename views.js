@@ -293,6 +293,10 @@ async function detailView(id){
     ]:[['keep','No follow-up'],['new','Schedule a follow-up']],'value':'keep'})+
     '<fieldset data-plan-fields hidden disabled><legend>Next follow-up</legend>'+next()+'</fieldset></fieldset>',
     outreachValues);
+  const invoice=activities.find(a=>a.kind==='invoice status' && ['Yes','No'].includes(a.details?.sent));
+  const invoiceLabel='Invoice sent?'+(invoice?' '+invoice.details.sent:'');
+  const invoiceAction=details(invoiceLabel,actionForm(lead,'invoice-status','Save invoice status',
+    '<fieldset><legend>Invoice sent?</legend>'+chips('sent',['Yes','No'],invoice?.details.sent??'')+'</fieldset>'));
   const operations=['Won','Lost'].includes(lead.stage)?
     details('Reopen lead',actionForm(lead,'reopen','Reopen lead',next()+field('reason','Reopening reason',{required:true}))):
     details(activities.some(a=>a.kind==='outreach')?'Log new call':'Log result',outreach)+
@@ -360,7 +364,7 @@ async function detailView(id){
   const lastDemo=activities.find(x=>x.kind==='demo');
   const appointment=lastMeeting?panel('Latest meeting',esc(date(lastMeeting.details.date)+' · '+lastMeeting.details.time+' IST · '+lastMeeting.details.mode)+(lastMeeting.details.place?'<p>'+safeWeb(lastMeeting.details.place)+'</p>':'')):'';
   const demoLink=lastDemo?panel('Latest demo',safeWeb(lastDemo.details.link)):'';
-  const actionPicker='<section class="panel lead-actions"><h2>Update this lead</h2>'+operations+'</section>';
+  const actionPicker='<section class="panel lead-actions"><h2>Update this lead</h2>'+invoiceAction+operations+'</section>';
   const history=panel('Activity',timeline)+(milestones.length||proofs.length?panel('Verification',verify+proofLinks):'')+
     details('Assignment history',table(['Intern','Date','Reason'],assignments.map(x=>[esc(x.name||'Unassigned'),esc(date(x.created_at)),esc(x.reason)])));
 
@@ -378,7 +382,7 @@ async function detailView(id){
     history:stack(history),
     manage:stack(admin)
   };
-  const status='<div class="actions record-status">'+pill(lead.stage,true)+interestBadge(lead.interest)+(lead.complete?'':pill('Details missing'))+(lead.review_state==='clear'?'':pill('Possible duplicate'))+(user.role==='admin'?'<button type="button" class="button danger" data-delete-lead="'+Number(id)+'" data-brand="'+esc(lead.brand)+'">Delete lead</button>':'')+'</div>';
+  const status='<div class="actions record-status">'+pill(lead.stage,true)+interestBadge(lead.interest)+(invoice?pill(invoiceLabel):'')+(lead.complete?'':pill('Details missing'))+(lead.review_state==='clear'?'':pill('Possible duplicate'))+(user.role==='admin'?'<button type="button" class="button danger" data-delete-lead="'+Number(id)+'" data-brand="'+esc(lead.brand)+'">Delete lead</button>':'')+'</div>';
   return heading(lead.brand,[lead.niche,lead.city].filter(Boolean).join(' · '))+stack(status,progressBar,nextStep,tabNav,content[active]);
 
 }
