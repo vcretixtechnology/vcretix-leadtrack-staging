@@ -181,20 +181,33 @@ function pointReason(row){
   return row.reversal?'Reversal · '+label:label;
 }
 async function pointHistory(){
-  if(user.role!=='intern')return heading('Intern access only');
+  const admin=user.role==='admin';
+  if(!admin && user.role!=='intern')return heading('Access unavailable');
   const now=today(), requested=params().end;
   const shift=(day,n)=>new Date(Date.parse(day+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
   const end=/^20\d\d-\d\d-\d\d$/.test(requested)&&requested<=now&&Number.isFinite(Date.parse(requested))&&shift(requested,0)===requested?requested:now;
   const start=shift(end,-6);
-  const {ledger}=await api('performance?from='+start+'&to='+end);
+  let picker='',person='',owner='Your';
+  if(admin){
+    const {people}=await api('approvals');
+    const selected=people.find(p=>String(p.id)===String(params().person));
+    if(!people.length)return heading('Point History')+empty('No intern profiles found.');
+    picker=form(fields(field('person','Intern',{choices:peopleOptions(people,'Choose an intern'),required:true,value:selected?.id??''}),
+      field('end','Through (IST)',{type:'date',required:true,value:end})),values=>queryGo('/points',values),'View history');
+    if(!selected)return heading('Point History','Choose an intern to see seven days of point changes.')+panel('Filter history',picker);
+    person='&person='+encodeURIComponent(selected.id);
+    owner=selected.name+' ·';
+  }
+  const {ledger}=await api('performance?from='+start+'&to='+end+person);
   let credit=0,debit=0;
   const rows=ledger.map(row=>{
     const amount=Number(row.amount);
     if(amount>0)credit+=amount;else debit-=amount;
     return [esc(date(row.day)),esc(pointReason(row)),esc((amount>0?'+':'')+amount)];
   });
-  const week=(label,d)=>link(label,'/points?end='+d,'small');
-  return heading('Point History','Your credits, deductions and reversals by activity date (IST).')+
+  const week=(label,d)=>link(label,'/points?end='+d+person,'small');
+  return heading('Point History',owner+' credits, deductions and reversals by activity date (IST).')+
+    (admin?panel('Filter history',picker):'')+
     stack('<div class="actions">'+week('Previous 7 days',shift(end,-7))+(end<now?week('Next 7 days',shift(end,7)>now?now:shift(end,7))+week('Latest',now):'')+'</div>',
     metrics(['Added',credit],['Deducted',debit],['Net change',credit-debit]),
     panel(date(start)+' – '+date(end),table(['Date','Reason','Points'],rows,'No point changes in these seven days.')+'<p class="muted">Net change includes reversals and can be negative. The performance total has a minimum of zero.</p>'));
