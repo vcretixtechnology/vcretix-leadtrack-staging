@@ -131,11 +131,11 @@ function auth(route){
       },'Sign in')+'<p class="muted">Forgot your password? Request a secure link from the administrator.</p>');
 }
 const nav={
-  admin:[['Overview','overview'],['All Leads','leads'],['Demos','demos'],['Sales & products','sales'],['Document generator','documents'],['Follow-ups','queue'],['Interns','interns'],['Approvals','approvals'],['Targets & Points','targets'],
+  admin:[['Overview','overview'],['All Leads','leads'],['Demos','demos'],['Sales & products','sales'],['Document generator','documents'],['Follow-ups','queue'],['Interns','interns'],['Approvals','approvals'],['Targets & Points','targets'],['Point History','points'],
     ['Reports','reports'],['Import & Export','transfer'],['Settings','settings'],['Leaderboard','leaderboard'],['Notifications','notifications']],
   intern:[['Today','today'],['My leads','leads'],['Add lead','add'],['Document generator','documents'],['Follow-ups','queue'],['My performance','performance'],['Point History','points'],['Leaderboard','leaderboard'],['Notifications','notifications'],['My profile','profile'],['Account settings','account'],['Me','me']]
 };
-const adminGroups=[['Work',['overview','leads','documents','queue','notifications']],['Sales',['demos','sales']],['Team',['interns','approvals','targets','leaderboard']],['Admin',['reports','transfer','settings']]];
+const adminGroups=[['Work',['overview','leads','documents','queue','notifications']],['Sales',['demos','sales']],['Team',['interns','approvals','targets','points','leaderboard']],['Admin',['reports','transfer','settings']]];
 const internGroups=[['Outreach',['today','leads','add','documents','queue']],['Performance',['performance','points','leaderboard']],['Account',['notifications','profile','account']]];
 const openGroups=new Set(adminGroups.map(([group])=>group));
 const navigationIcons = {
