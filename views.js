@@ -1,11 +1,11 @@
 import { appUrl,routeSearch, downloadApi,api,base,today,user,params,esc,leadLink,link,date,pct,heading,panel,stack,details,pill,metrics,table,empty,info,fields,field,select,check,
   form,post,fileData,notify,go,queryGo,reload,refreshSession,profileFields} from './app.js';
 import {adminViews} from './admin.js';
-import {documentPanel} from './leadtrack-documents/documents.js?v=advance-3';
+import {documentPanel} from './leadtrack-documents/documents.js?v=wrap-4';
 
 export const stages=['New','Contacted','Interested','Demo Sent','Meeting Booked','Won','Lost'];
 const interestBadge=value=>interests.includes(value)?`<span class="pill" data-interest="${esc(value)}">${esc(value)}</span>`:pill(value);
-const interests=['Hot','Warm','Not interested'];
+const interests=['Hot','Warm','Cold','Not interested'];
 export const peopleOptions=(people,label='All interns')=>[['',label],...people.map(x=>[x.id,x.name])];
 const outcomes={Call:['Answered and spoke','No answer','Switched off','Not reachable','Callback requested','Wrong number'],
   WhatsApp:['Client replied','Message sent','Message read','Callback requested','Wrong number'],

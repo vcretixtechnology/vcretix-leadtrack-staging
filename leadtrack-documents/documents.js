@@ -68,7 +68,32 @@ export async function createDocument(kind, values, pdfLib, load = asset, reserve
     draw(v.date && showDate(v.date), 359, 223, 200);
     draw(v.project, 359, 238, 200);
     draw(status, 381, 253, 178);
-    draw(v.description || v.project, 36, 354, 335);
+    const description = String(values.description ?? '').trim() || v.project || '';
+    const lines = [];
+    for (const paragraph of description.split(/\r\n?|\n/)) {
+      let line = '';
+      for (const word of clean(paragraph).split(' ')) {
+        const candidate = line ? line + ' ' + word : word;
+        if (font.widthOfTextAtSize(candidate, 10) <= 335) {
+          line = candidate;
+          continue;
+        }
+        if (line) lines.push(line);
+        line = '';
+        for (const char of word) {
+          if (font.widthOfTextAtSize(line + char, 10) > 335) {
+            lines.push(line);
+            line = '';
+          }
+          line += char;
+        }
+      }
+      lines.push(line);
+    }
+    const overflow = lines.length > 4;
+    const first = overflow ? 3 : 4;
+    lines.slice(0, first).forEach((line, i) => draw(line, 36, 354 + i * 12, 335));
+    if (overflow) draw('Service description continues on next page', 36, 390, 335, 9);
     draw(total === null ? '' : '1', 388, 354, 30);
     for (const [y, amount] of [[354, total], [433, total], [461, received], [489, balance], [517, balance]]) {
       draw(amount === null ? '' : money(amount), 557, y, 190, 10, true);
@@ -80,6 +105,18 @@ export async function createDocument(kind, values, pdfLib, load = asset, reserve
     const reference = await reserve();
     if (!/^VCT-[A-F0-9]{12}$/.test(reference)) throw new Error('Could not reserve an invoice number. Please retry.');
     draw(reference, 359, 208, 200);
+    if (overflow) {
+      const {width, height} = page.getSize();
+      const capacity = Math.floor((height - 108) / 14);
+      for (let i = first; i < lines.length; i += capacity) {
+        const extra = pdf.addPage([width, height]);
+        extra.drawText('Service description (continued) - ' + reference,
+          {x: 36, y: height - 42, size: 12, font});
+        lines.slice(i, i + capacity).forEach((line, j) => {
+          if (line) extra.drawText(line, {x: 36, y: height - 72 - j * 14, size: 10, font});
+        });
+      }
+    }
   } else {
     const rows = await load('agreement-lines.json', 'json');
     const advance = total === null ? null : Math.round(total / 2);
@@ -152,7 +189,7 @@ export function documentPanel({lead, activities, api, today, panel, details, fie
       ]}),
       field('advanceAmount', 'Advance amount (INR)'),
       field('date', 'Issue date', {type: 'date', value: today()}),
-      field('description', 'Service description'),
+      field('description', 'Service description', {type: 'textarea'}),
       `<fieldset class="full"><legend>Domain registration (optional)</legend>
         <div class="actions">
           <label class="check"><input type="checkbox" name="domain" value="included" data-domain-choice>Domain included</label>
