@@ -1,7 +1,7 @@
 import { appUrl,routeSearch, downloadApi,api,base,today,user,params,esc,leadLink,link,date,pct,heading,panel,stack,details,pill,metrics,table,empty,info,fields,field,select,check,
   form,post,fileData,notify,go,queryGo,reload,refreshSession,profileFields} from './app.js';
 import {adminViews} from './admin.js';
-import {documentPanel} from './leadtrack-documents/documents.js?v=wrap-4';
+import {documentPanel} from './leadtrack-documents/documents.js?v=items-5';
 
 export const stages=['New','Contacted','Interested','Demo Sent','Meeting Booked','Won','Lost'];
 const interestBadge=value=>interests.includes(value)?`<span class="pill" data-interest="${esc(value)}">${esc(value)}</span>`:pill(value);

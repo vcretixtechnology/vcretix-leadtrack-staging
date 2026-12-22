@@ -20,6 +20,65 @@ function cents(value, label) {
   return Math.round(Number(value) * 100);
 }
 
+function breakdown(values) {
+  const items = Object.keys(values).filter(key => /^service\d+$/.test(key)).map((key, i) => {
+    const description = values[key].trim();
+    const amount = cents(clean(values['cost' + key.slice(7)]), 'Item ' + (i + 1));
+    if (!description || amount === null) throw new Error('Enter a description and amount for item ' + (i + 1) + '.');
+    return {description, amount};
+  });
+  if (!items.length) throw new Error('Add a service to the breakdown.');
+  const total = items.reduce((sum, item) => sum + item.amount, 0);
+  if (total > 99999999999) throw new Error('Total exceeds the invoice limit.');
+  return {items, total};
+}
+
+let itemId = 0;
+function addItem(box) {
+  const id = ++itemId;
+  const row = document.createElement('div');
+  row.className = 'fields';
+  row.innerHTML = `<label>Service description<textarea required name="service${id}" rows="2"></textarea></label>
+    <label>Amount (INR)<input required inputmode="decimal" name="cost${id}"></label>
+    <button class="button small quiet" type="button" data-remove-item>Remove item</button>`;
+  box.querySelector('[data-items]').append(row);
+  return row;
+}
+
+function refreshTotal(box) {
+  const total = box.querySelector('[name=total]');
+  const active = box.querySelector('[name=itemized]').checked;
+  if (active !== total.readOnly) {
+    if (active) total.dataset.manual = total.value;
+    else total.value = total.dataset.manual || '';
+    total.readOnly = active;
+  }
+  const group = box.querySelector('fieldset');
+  group.hidden = group.disabled = !active;
+  if (!active) return;
+  if (!group.querySelector('textarea')) addItem(box);
+  const amounts = [...group.querySelectorAll('input')];
+  group.querySelectorAll('[data-remove-item]').forEach(b => b.disabled = amounts.length === 1);
+  try {
+    total.value = (amounts.reduce((sum, input) => sum + (cents(input.value.trim(), 'Amount') || 0), 0) / 100).toFixed(2);
+  } catch { total.value = ''; }
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('input', event => {
+    const box = event.target.closest('[data-breakdown]');
+    if (box) refreshTotal(box);
+  });
+  document.addEventListener('click', event => {
+    const box = event.target.closest('[data-breakdown]');
+    if (!box) return;
+    if (event.target.closest('[data-add-item]')) addItem(box).querySelector('textarea').focus();
+    else if (event.target.closest('[data-remove-item]')) event.target.parentElement.remove();
+    else return;
+    refreshTotal(box);
+  });
+}
+
 async function asset(name, parse) {
   const response = await fetch(new URL(name, import.meta.url));
   if (!response.ok) throw new Error('The document template could not be loaded.');
@@ -46,7 +105,8 @@ export async function createDocument(kind, values, pdfLib, load = asset, reserve
     page.drawText(value, {x: right ? x - font.widthOfTextAtSize(value, fitted) : x, y: page.getHeight() - y, size: fitted, font});
   }
 
-  const total = cents(v.total, 'Project value');
+  const bill = kind === 'invoice' && v.itemized ? breakdown(values) : null;
+  const total = bill ? bill.total : cents(v.total, 'Project value');
   if (kind === 'invoice') {
     const amount = cents(v.advanceAmount, 'Advance amount');
     const paid = v.advanceStatus === 'paid';
@@ -68,34 +128,51 @@ export async function createDocument(kind, values, pdfLib, load = asset, reserve
     draw(v.date && showDate(v.date), 359, 223, 200);
     draw(v.project, 359, 238, 200);
     draw(status, 381, 253, 178);
-    const description = String(values.description ?? '').trim() || v.project || '';
+    const description = String(values.description ?? '').trim();
     const lines = [];
-    for (const paragraph of description.split(/\r\n?|\n/)) {
-      let line = '';
-      for (const word of clean(paragraph).split(' ')) {
-        const candidate = line ? line + ' ' + word : word;
-        if (font.widthOfTextAtSize(candidate, 10) <= 335) {
-          line = candidate;
-          continue;
-        }
-        if (line) lines.push(line);
-        line = '';
-        for (const char of word) {
-          if (font.widthOfTextAtSize(line + char, 10) > 335) {
-            lines.push(line);
-            line = '';
+    const prices = new Map();
+    function wrap(description) {
+      for (const paragraph of description.split(/\r\n?|\n/)) {
+        let line = '';
+        for (const word of clean(paragraph).split(' ')) {
+          const candidate = line ? line + ' ' + word : word;
+          if (font.widthOfTextAtSize(candidate, 10) <= 335) {
+            line = candidate;
+            continue;
           }
-          line += char;
+          if (line) lines.push(line);
+          line = '';
+          for (const char of word) {
+            if (font.widthOfTextAtSize(line + char, 10) > 335) {
+              lines.push(line);
+              line = '';
+            }
+            line += char;
+          }
         }
+        lines.push(line);
       }
-      lines.push(line);
+    }
+    if (bill) {
+      if (description) wrap(description);
+      for (const item of bill.items) {
+        prices.set(lines.length, money(item.amount));
+        wrap(item.description);
+      }
+    } else {
+      if (total !== null) prices.set(0, money(total));
+      wrap(description || v.project || '');
     }
     const overflow = lines.length > 4;
     const first = overflow ? 3 : 4;
     lines.slice(0, first).forEach((line, i) => draw(line, 36, 354 + i * 12, 335));
-    if (overflow) draw('Service description continues on next page', 36, 390, 335, 9);
-    draw(total === null ? '' : '1', 388, 354, 30);
-    for (const [y, amount] of [[354, total], [433, total], [461, received], [489, balance], [517, balance]]) {
+    for (const [index, price] of prices) {
+      if (index >= first) break;
+      draw('1', 388, 354 + index * 12, 30);
+      draw(price, 557, 354 + index * 12, 130, 10, true);
+    }
+    if (overflow) draw(bill ? 'Breakdown continues on next page' : 'Service description continues on next page', 36, 390, 335, 9);
+    for (const [y, amount] of [[433, total], [461, received], [489, balance], [517, balance]]) {
       draw(amount === null ? '' : money(amount), 557, y, 190, 10, true);
     }
     draw(domainNotes.get(v.domain), 36, 568, 520);
@@ -110,11 +187,17 @@ export async function createDocument(kind, values, pdfLib, load = asset, reserve
       const capacity = Math.floor((height - 108) / 14);
       for (let i = first; i < lines.length; i += capacity) {
         const extra = pdf.addPage([width, height]);
-        extra.drawText('Service description (continued) - ' + reference,
+        extra.drawText((bill ? 'Service breakdown' : 'Service description') + ' (continued) - ' + reference,
           {x: 36, y: height - 42, size: 12, font});
         lines.slice(i, i + capacity).forEach((line, j) => {
+          const price = prices.get(i + j);
+          if (price) extra.drawText(price, {x: 557 - font.widthOfTextAtSize(price, 10), y: height - 72 - j * 14, size: 10, font});
           if (line) extra.drawText(line, {x: 36, y: height - 72 - j * 14, size: 10, font});
         });
+        if (bill && i + capacity >= lines.length) {
+          const label = 'Total amount (INR)   ' + money(total);
+          extra.drawText(label, {x: 557 - font.widthOfTextAtSize(label, 11), y: height - 90 - (lines.length - i) * 14, size: 11, font});
+        }
       }
     }
   } else {
@@ -161,7 +244,7 @@ export function documentPanel({lead, activities, api, today, panel, details, fie
     field('project', 'Project', invoice ? {
       choices: [['', 'Select project'], ...projects], value: selected || ''
     } : {value: lead.product}),
-    field('total', 'Project value (INR)', {value: price == null ? '' : String(price)})
+    invoice ? '' : field('total', 'Project value (INR)', {value: price == null ? '' : String(price)})
   ];
   const download = kind => async (values, element) => {
     const pdfLib = await import('./pdf-lib.min.js');
@@ -189,7 +272,15 @@ export function documentPanel({lead, activities, api, today, panel, details, fie
       ]}),
       field('advanceAmount', 'Advance amount (INR)'),
       field('date', 'Issue date', {type: 'date', value: today()}),
-      field('description', 'Service description', {type: 'textarea'}),
+      field('description', 'Service description', {type: 'textarea', full: true}),
+      `<div class="full" data-breakdown>
+        <label class="check"><input type="checkbox" name="itemized">Add cost breakdown</label>
+        <fieldset hidden disabled><legend>Service breakdown</legend>
+          <div data-items></div>
+          <button type="button" class="button small" data-add-item>+ Add item</button>
+        </fieldset>
+        ${field('total', 'Total amount (INR)', {value: price == null ? '' : String(price)})}
+      </div>`,
       `<fieldset class="full"><legend>Domain registration (optional)</legend>
         <div class="actions">
           <label class="check"><input type="checkbox" name="domain" value="included" data-domain-choice>Domain included</label>
