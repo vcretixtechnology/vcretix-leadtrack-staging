@@ -30,6 +30,7 @@ function generatedOn(person,day) {
 }
 async function leadDays(person,from,to,creator) {
   if (Array.isArray(person.work)) return new Map(person.work.map(x=>[x.day,Number(x.generated)]));
+  if (Array.isArray(person.days) && person.days.every(x=>x.generated!=null)) return new Map(person.days.map(x=>[x.day,Number(x.generated)]));
   if (user.role==='admin') {
     const data=await api('overview?'+new URLSearchParams({from,to,assignee:creator}));
     const intern=data.performance.find(x=>String(x.id)===String(creator));
@@ -118,7 +119,7 @@ async function leadList(shared=false){
   const admin=user.role==='admin';
   const people=admin?(await api('approvals')).people:[];
   const route=shared?'/search':'/leads';
-  const rows=await api((values.q&&user.role==='intern'?'search':'leads')+routeSearch());
+  const rows=await api((shared?'search':'leads')+routeSearch());
   const filter=(key,label,options={})=>field(key,label,{value:values[key],...options});
   const filtering=form(filter('q','Search',{placeholder:'Business, owner, phone or location'})+
     details('More filters',fields(filter('stage','Stage',{choices:[['','All stages'],...stages]}),filter('interest','Interest',{choices:[['','Any'],...interests]}),
@@ -131,7 +132,7 @@ async function leadList(shared=false){
     return route+(query.size?'?'+query:'');
   };
   return heading(shared?'Search leads':admin?'All leads':'My leads',shared?'Check which businesses have already been contacted.':'Manage outreach and lead stages.',
-    link('Add lead','/add','primary'))+stack('<nav class="tabs" aria-label="Lead filters">'+[['','All'],['due','Due today'],['overdue','Overdue'],['hot','Hot'],['won','Won'],...(admin?[['unassigned','Unassigned']]:[])].map(([k,l])=>link(l,quickRoute(k),k===(values.quick||'')?'primary':'')).join('')+'</nav>','<section class="panel lead-filters" aria-label="Search and filters">'+filtering+(Object.keys(values).length?link('Clear filters',route,'small quiet'):'')+'</section>',shared&&!values.q?empty('Enter a search to find a business.'):leadTable(rows));
+    link('Add lead','/add','primary'))+stack('<nav class="tabs" aria-label="Lead filters">'+[['','All'],['due','Due today'],['overdue','Overdue'],['hot','Hot'],['won','Won'],...(admin?[['unassigned','Unassigned']]:[])].map(([k,l])=>link(l,quickRoute(k),k===(values.quick||'')?'primary':'')).join('')+'</nav>','<section class="panel lead-filters" aria-label="Search and filters">'+filtering+(Object.keys(values).length?link('Clear filters',route,'small quiet'):'')+'</section>',shared&&!values.q?empty('Enter a search to find a business.'):'<p class="muted" role="status">'+rows.length+' matching lead'+(rows.length===1?'':'s')+'</p>'+leadTable(rows));
 }
 async function leadForm(row){
   const data=row??{};
@@ -168,10 +169,10 @@ function quickForm(){
   const blank={niche:'',area:'',owner:'',alternate:'',email:'',social:'',product:'',existing_state:'Not sure',existing_name:'',website_state:'Unknown',website:'',interest:'Not yet known',weaknesses:'',pitch:''};
   return form(fields(field('brand','Business name',{required:true}),field('phone','Phone number',{type:'tel',required:true,autocomplete:'off'}))+
     '<div class="dup-hint" data-dup hidden></div>'+
-    details('City and source (optional)',fields(field('city','City'),field('source','Where did you find them?',{placeholder:'Google Maps, Instagram, walk-in…'}))),
+    '<p class="muted">For target credit, fill the qualification details and log a successful conversation. You can also save now and finish later.</p>'+fields(field('niche','Business niche'),field('city','City'),field('area','Area'),field('website_state','Website availability',{choices:['Unknown','No','Yes']}),field('website','Website URL (if available)',{type:'url'}),field('source','Where did you find them?',{placeholder:'Google Maps, Instagram, walk-in…'})),
     async values=>{
       const response=await api('leads',{...blank,...values,whatsapp:values.phone});
-      notify('Lead added. Add more details when you can.');
+      notify(response.missing?.length?'Lead saved. Complete the missing details for target credit.':'Lead saved. Log a successful conversation for target credit.');
       await go('/leads/'+response.id+'?tab=contact');
     },'Save & open lead');
 }
@@ -269,7 +270,7 @@ function savedResults(activities,current,id){
     }).join('')+link('View history','/leads/'+id+'?tab=history','quiet'));
 }
 async function detailView(id){
-  const {lead,activities,followups,proofs,milestones,assignments}=await api('leads/'+id);
+  const {lead,activities,followups,proofs,milestones,assignments,missing:qualificationMissing}=await api('leads/'+id);
   const current=followups.find(row=>row.status==='open');
   const products=(await api('products')).map(x=>x.name);
   const first=activities.filter(a=>a.kind==='outreach').sort((a,b)=>a.occurred_at.localeCompare(b.occurred_at))[0];
@@ -372,13 +373,14 @@ async function detailView(id){
   const progressBar=lead.stage==='Lost'?'':'<ol class="steps" aria-label="Lead progress">'+flow.map((s,i)=>`<li${i<at?' class="done"':i===at?' class="now" aria-current="step"':''}>${esc(s)}</li>`).join('')+'</ol>';
   const checks=[['Owner name',lead.owner],['Phone',lead.phone||lead.whatsapp],['City',lead.city],['Niche',lead.niche],['Source',lead.source],['Product of interest',lead.product],['Website status',lead.website_state&&lead.website_state!=='Unknown'?lead.website_state:lead.website]];
   const missing=checks.filter(([,x])=>!x).map(([n])=>n);
-  const checklist=missing.length?panel('Lead details: '+(checks.length-missing.length)+' of '+checks.length+' added','<p>Still missing: '+missing.map(esc).join(', ')+'.</p>'+link('Add missing details','/leads/'+id+'?tab=contact','small')):'';
+  const blockers=qualificationMissing??(lead.complete?[]:missing);
+  const checklist=panel('Qualification',lead.complete ? (lead.review_state==='clear'?'<p>Lead details complete. A successful conversation is required for target credit.</p>':'<p>Duplicate review must be resolved before qualification.</p>') : '<p>Qualification is blocked until you complete: '+blockers.map(esc).join(', ')+'. A saved successful conversation can be credited after completion.</p>'+link('Complete lead details','/leads/'+id+'?tab=contact','small'));
   const nextStep=!['Won','Lost'].includes(lead.stage)?panel('Next step',(current?`<strong class="next-action">${esc(current.action)}</strong><p>${esc(date(current.due_day))} ${esc(current.due_time)} IST</p>`:'<p>No follow-up scheduled.</p>')+'<div class="actions">'+shortcuts+(active==='results'?'':link(saved?'View saved results':'Log result','/leads/'+id+'?action=outreach','primary'))+'</div>'):'';
   const content={
     results:saved+(!['Won','Lost'].includes(lead.stage)?link('Log new call','/leads/'+id+'?action=new-call','quiet'):''),
     summary:stack(metrics(['First contact',first?date(first.business_day):'Not contacted'],['Product',lead.product||'Undecided'],...(lead.stage==='Won'&&activities.find(x=>x.kind==='won')?.details.price?[['Agreed price','₹'+activities.find(x=>x.kind==='won').details.price]]:[])),actionPicker,appointment,demoLink,checklist,
       link('Generate documents','/documents?lead='+Number(id),'small')),
-    contact:stack(panel('Contact & pitch',info(fieldsDisplay.filter(([,value])=>value))),details('Edit lead details',await leadForm(lead),missing.length>0)),
+    contact:stack(panel('Contact & pitch',info(fieldsDisplay.filter(([,value])=>value))),details('Edit lead details',await leadForm(lead),!lead.complete)),
     history:stack(history),
     manage:stack(admin)
   };
@@ -412,8 +414,8 @@ async function performanceView(){
   const left=Math.max(0,model.total-(credit));
   const tip=unavailable?'Current follow-ups unavailable. Reload to retry.':!model.total?'No targets assigned for this period.':overdue?`Clear your ${overdue} overdue follow-up${overdue>1?'s':''} first. It is the fastest way to raise your score.`:
     left?`${left} more qualified lead${left>1?'s':''} needed for this period.`:'Target met. Keep your streak going.';
-  const bars=counted.slice(-14).map(x=>{const pctDay=x.target?Math.min(100,Math.round(x.qualified/x.target*100)):(x.added?100:0);
-    return `<div class="bar ${x.qualified>=x.target?'met':x.missed&&!x.waiver?'missed':''}" title="${esc(date(x.day)+': '+x.added+' of '+x.target)}"><i style="height:${Math.max(4,pctDay)}%"></i><small>${esc(date(x.day).split(' ')[0])}</small></div>`;}).join('');
+  const bars=counted.slice(-14).map(x=>{const pctDay=x.target?Math.min(100,Math.round(x.qualified/x.target*100)):100;
+    return `<div class="bar ${x.qualified>=x.target?'met':x.missed&&!x.waiver?'missed':''}" title="${esc(date(x.day)+': '+x.qualified+' of '+x.target+' qualified')}"><i style="height:${Math.max(4,pctDay)}%"></i><small>${esc(date(x.day).split(' ')[0])}</small></div>`;}).join('');
   const ring=unavailable?'<strong>Score unavailable</strong>':`<div class="score-ring ${tone}"><svg viewBox="0 0 120 120" role="img" aria-label="Performance score ${score} out of 100"><circle cx="60" cy="60" r="52"/><circle class="arc" cx="60" cy="60" r="52" style="--len:${(score*3.267).toFixed(1)}"/></svg><div><strong class="count">${score}</strong><small>out of 100</small></div></div>`;
   return heading(values.person?'Intern performance':'My performance','Your score combines target completion (60%) and follow-up discipline (40%).',link('Leaderboard','/leaderboard'))+stack(
     `<section class="perf-hero panel">${ring}<div><h2>${unavailable?"Follow-ups unavailable":esc(label)}</h2><p>${esc(tip)}</p></div></section>`,
@@ -552,10 +554,8 @@ async function notifications(){
   const [board,queue,inbox]=await Promise.all([api('target-board'),api('queue'),api('inbox')]);
   const tomorrow=new Date(Date.parse(board.day+'T00:00:00Z')+86400000).toISOString().slice(0,10);
   const hour=Number(new Intl.DateTimeFormat('en-GB',{hour:'2-digit',hourCycle:'h23',timeZone:'Asia/Kolkata'}).format(new Date()));
-  const team=admin?await api('overview?from='+board.day+'&to='+board.day).catch(()=>null):null;
-  const mine=admin?null:await dailyCount(board);
-  const added=x=>admin?team?.performance.find(person=>String(person.id)===String(x.id))?.leadsGenerated:mine;
-  return heading('Notifications')+stack(panel("Today's target",table(['Intern','Leads added','Target','Points'],board.people.map(x=>[esc(x.name),esc(added(x)??'—'),esc(x.target??(x.exact_day?x.configured_target:'Holiday or unassigned')),esc(x.points)]))+(!admin&&mine!=null&&board.people[0]?.target!=null?'<p>'+esc(mine>=board.people[0].target?'Target met':(board.people[0].target-mine)+' more to reach your target')+'</p>':'')),
+  const mine=admin?null:board.people.find(person=>String(person.id)===String(user.id));
+  return heading('Notifications')+stack(panel("Today's target",table(['Intern','Leads added','Qualified','Target','Points'],board.people.map(x=>[esc(x.name),esc(x.generated??'—'),esc(x.qualified),esc(x.target??(x.exact_day?x.configured_target:'Holiday or unassigned')),esc(x.points)]))+(mine?.target!=null?'<p>'+esc(mine.qualified>=mine.target?'Target met':(mine.target-mine.qualified)+' more qualified leads to reach your target')+'</p>':'')),
     panel('Due now',queueTable(queue.filter(x=>['Overdue','Due Today'].includes(x.queue)))),
     hour>=17?panel('Tomorrow’s follow-ups',queueTable(queue.filter(x=>x.queue==='Upcoming'&&x.due_day===tomorrow))):'',
     inbox.assignments.length?panel('Assigned to you',table(['Lead','Assigned'],inbox.assignments.map(x=>[leadLink(x),date(x.created_at)]))):'',
