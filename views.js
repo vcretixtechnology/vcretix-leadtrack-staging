@@ -83,7 +83,7 @@ async function todayView(){
   return heading('Today',date(model.day)+' (IST)',link('My leads','/leads')+link('Add lead','/add','primary'))+stack(
     '<div class="daily-progress">'+targetCard+pointCard+'</div>',
     '<div class="intern-priorities">'+panel('Next follow-ups',nextTask?'<div class="next-task"><div><span class="muted">Next to contact</span>'+leadLink(nextTask)+'<small>'+esc(nextTask.action)+' · '+esc(date(nextTask.due_day))+' '+esc(nextTask.due_time)+'</small></div>'+nextLinks+'</div><ul class="task-list">'+list+'</ul>'+link('All follow-ups','/queue'):empty('You’re caught up. Open a lead to record outreach.')+link('My leads','/leads'))+rankingPanel+'</div>',
-    details('How do I earn credit?', '<p>To qualify a lead, complete its details, clear any duplicate review and log a call where you spoke, a client reply or an in-person conversation. Each lead qualifies once.</p><p>Demos, meetings and wins earn points after approval. Check History on the lead for its review status. Credit appears on the activity date.</p>'),
+    details('How do I earn credit?', '<p>To qualify a lead, add a business name and a valid contact, clear any duplicate review and log a call where you spoke, a client reply or an in-person conversation. Other details can be added later. Each lead qualifies once.</p><p>Demos, meetings and wins earn points after approval. Check History on the lead for its review status. Credit appears on the activity date.</p>'),
     reminders?details('Reminders ('+model.alerts.length+')',reminders):'');
 }
 const queueItems = (rows, view) => rows.filter(row => row.queue === view);
@@ -179,10 +179,10 @@ function quickForm(){
   const blank={niche:'',area:'',owner:'',alternate:'',email:'',social:'',product:'',existing_state:'Not sure',existing_name:'',website_state:'Unknown',website:'',interest:'Not yet known',weaknesses:'',pitch:''};
   return form(fields(field('brand','Business name',{required:true}),field('phone','Phone number',{type:'tel',required:true,autocomplete:'off'}))+
     '<div class="dup-hint" data-dup hidden></div>'+
-    '<p class="muted">For target credit, fill the qualification details and log a successful conversation. You can also save now and finish later.</p>'+fields(field('niche','Business niche'),field('city','City'),field('area','Area'),field('website_state','Website availability',{choices:['Unknown','No','Yes']}),field('website','Website URL (if available)',{type:'url'}),field('source','Where did you find them?',{placeholder:'Google Maps, Instagram, walk-in…'})),
+    '<p class="muted">Only the business name and phone number are required. The other details are optional. Log a successful conversation to earn target credit.</p>'+fields(field('niche','Business niche'),field('city','City'),field('area','Area'),field('website_state','Website availability',{choices:['Unknown','No','Yes']}),field('website','Website URL (if available)',{type:'url'}),field('source','Where did you find them?',{placeholder:'Google Maps, Instagram, walk-in…'})),
     async values=>{
       const response=await api('leads',{...blank,...values,whatsapp:values.phone});
-      notify(response.missing?.length?'Lead saved. Complete the missing details for target credit.':'Lead saved. Log a successful conversation for target credit.');
+      notify('Lead saved. Log a successful conversation for target credit.');
       await go('/leads/'+response.id+'?tab=contact');
     },'Save & open lead');
 }
@@ -384,7 +384,7 @@ async function detailView(id){
   const checks=[['Owner name',lead.owner],['Phone',lead.phone||lead.whatsapp],['City',lead.city],['Niche',lead.niche],['Source',lead.source],['Product of interest',lead.product],['Website status',lead.website_state&&lead.website_state!=='Unknown'?lead.website_state:lead.website]];
   const missing=checks.filter(([,x])=>!x).map(([n])=>n);
   const blockers=qualificationMissing??(lead.complete?[]:missing);
-  const checklist=panel('Qualification',lead.complete ? (lead.review_state==='clear'?'<p>Lead details complete. A successful conversation is required for target credit.</p>':'<p>Duplicate review must be resolved before qualification.</p>') : '<p>Qualification is blocked until you complete: '+blockers.map(esc).join(', ')+'. A saved successful conversation can be credited after completion.</p>'+link('Complete lead details','/leads/'+id+'?tab=contact','small'));
+  const checklist=panel('Qualification',lead.review_state!=='clear'?'<p>Duplicate review must be resolved before qualification.</p>': '<p>A successful conversation with a valid contact earns target credit once per lead. Optional details can be added later.</p>'+(blockers.length?'<small class="muted">Details to add when available: '+blockers.map(esc).join(', ')+'</small>'+link('Edit lead details','/leads/'+id+'?tab=contact','small'):''));
   const nextStep=!['Won','Lost'].includes(lead.stage)?panel('Next step',(current?`<strong class="next-action">${esc(current.action)}</strong><p>${esc(date(current.due_day))} ${esc(current.due_time)} IST</p>`:'<p>No follow-up scheduled.</p>')+'<div class="actions">'+shortcuts+(active==='results'?'':link(saved?'View saved results':'Log result','/leads/'+id+'?action=outreach','primary'))+'</div>'):'';
   const content={
     results:saved+(!['Won','Lost'].includes(lead.stage)?link('Log new call','/leads/'+id+'?action=new-call','quiet'):''),
