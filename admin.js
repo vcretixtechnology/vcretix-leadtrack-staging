@@ -83,7 +83,6 @@ async function approvalsView(){
 }
 async function targets(){
   const [data,accounts,board]=await Promise.all([api('settings'),api('approvals'),api('target-board')]);
-  const teamToday=await api('overview?from='+board.day+'&to='+board.day).catch(()=>null);
   const team=accounts.people.filter(x=>x.status==='active');
   const set=(type,transform=x=>x)=>post('settings',x=>({...transform(x),type}));
   const targetForm=form(fields(field('person','Intern',{choices:peopleOptions(team)}),field('day','Effective date (IST)',{type:'date',value:today(),required:true}),
@@ -94,9 +93,9 @@ async function targets(){
     field('person','Intern',{required:true,choices:peopleOptions(accounts.people,'Choose an intern')}),field('day','Closed date (IST)',{type:'date',required:true}),
     field('amount','Corrected target (blank exempts)',{type:'number'}),field('reason','Audit reason',{required:true})),post('settings'),'Save correction');
   return heading('Targets & points','Configure weekday sales targets and prospective scoring rules.')+stack(
-    panel("Today's targets",'<p class="muted">'+esc(date(board.day))+' · IST'+(board.holiday?' · '+(board.weekend?'Weekend holiday':'Company holiday'):'')+'</p>'+table(['Intern','Daily target','Leads added today','Qualified today','Points today','Weekday target'],board.people.map(x=>[esc(x.name),esc(x.target??(board.holiday && x.exact_day && x.configured_target!=null?x.configured_target+' · holiday goal':board.holiday?'Holiday':'Unassigned')),esc(teamToday?.performance.find(person=>String(person.id)===String(x.id))?.leadsGenerated??'—'),esc(x.qualified??'—'),esc(x.points),esc(x.weekday_target??'Unassigned')]),'No active interns yet.')),
+    panel("Today's targets",'<p class="muted">'+esc(date(board.day))+' · IST'+(board.holiday?' · '+(board.weekend?'Weekend holiday':'Company holiday'):'')+'</p>'+table(['Intern','Daily target','Leads added today','Qualified today','Points today','Weekday target'],board.people.map(x=>[esc(x.name),esc(x.target??(board.holiday && x.exact_day && x.configured_target!=null?x.configured_target+' · holiday goal':board.holiday?'Holiday':'Unassigned')),esc(x.generated??'—'),esc(x.qualified??'—'),esc(x.points),esc(x.weekday_target??'Unassigned')]),'No active interns yet.')),
     details('Set a lead target',targetForm),details('Target rule history',table(['Effective date','Intern','Applies','Target'],data.targets.map(x=>[esc(date(x.day)),esc(x.name||'All interns'),esc(x.exact?'Exact day':'Standing'),esc(x.amount??'Exempt')]))),
-    details('Change point values','<p>Daily deductions: 3 points per missed target and 1 per missed follow-up at day end (IST).</p>'+pointForm),details('Point rule history',table(['Event','Effective date','Points'],data.points.map(x=>[esc(x.kind),esc(x.day==='0001-01-01'?'Starting value':date(x.day)),esc(x.amount)]))),
+    details('Change point values','<p>Daily deductions: 3 points per missed target and 1 per missed follow-up at day end (IST).</p>'+pointForm),details('Point rule history','<p class="muted">Effective 21 Dec 2026: Interested awards default to +1 (unless a later rule overrides it); older entries retain their original value. Missed daily targets deduct 3; missed follow-ups deduct 1.</p>'+table(['Event','Effective date','Points'],data.points.map(x=>[esc(x.kind),esc(x.day==='0001-01-01'?'Starting value':date(x.day)),esc(x.amount)]))),
     details('Correct a closed day',correction));
 }
 async function settings(){
@@ -121,7 +120,7 @@ async function reports(){
     `<a data-route href="${appUrl('/reports?day='+encodeURIComponent(x.day))}">${esc(date(x.day))}</a>`,esc(date(x.generated_at)),pill(x.amended?'Amended':'Generated')
   ]),'Reports appear after the business date closes.'));
   const data=report?.payload;
-  const reportTable=data?table(['Assignee','Target','New','Qualified','Attempts','Due','Done','Overdue','Deduction'],data.rows.map(x=>[
+  const reportTable=data?table(['Team member','Target','New (created)','Qualified','Attempts','Due','Done','Overdue','Deduction'],data.rows.map(x=>[
     esc(x.name),esc(x.target??'—'),esc(x.newLeads),esc(x.qualified),esc(x.attempts),esc(x.due),esc(x.done),esc(x.overdue),esc(x.waived?'Waived':x.deduction)
   ])):'';
   const notes=data?data.rows.map(x=>details(x.name,info([
