@@ -119,7 +119,7 @@ async function leadList(shared=false){
   const admin=user.role==='admin';
   const people=admin?(await api('approvals')).people:[];
   const route=shared?'/search':'/leads';
-  const archived=values.stage==='Lost';
+  const lostOnly=values.stage==='Lost';
   const request=new URLSearchParams(values);
   request.set('page',values.page||'1');request.set('pageSize','50');
   const result=await api((shared?'search':'leads')+'?'+request);
@@ -127,22 +127,22 @@ async function leadList(shared=false){
   const total=result.total??rows.length,page=result.page??1,pages=result.pages??1,pageSize=result.pageSize??50;
   const filter=(key,label,options={})=>field(key,label,{value:values[key],...options});
   const filtering=form(filter('q','Search',{placeholder:'Business, owner, phone or location'})+
-    details('More filters',fields(filter('stage','Stage',{choices:[['','All non-archived stages'],...stages.map(stage=>stage==='Lost'?['Lost','Archived (Lost)']:stage)]}),filter('interest','Interest',{choices:[['','Any'],...interests]}),
+    details('More filters',fields(filter('stage','Stage',{choices:[['','All stages'],...stages]}),filter('interest','Interest',{choices:[['','Any'],...interests]}),
     ...(admin?[filter('assignee','Assignee',{choices:peopleOptions(people)}),filter('website_state','Website',{choices:[['','Any'],'Yes','No','Unknown']}),
       filter('niche','Niche'),filter('location','Location'),filter('from','Created from',{type:'date'}),filter('to','Created through',{type:'date'})]:[])),Object.keys(values).some(key=>!['q','quick','page','pageSize'].includes(key))),
     next=>queryGo(route,{...next,quick:next.stage==='Lost'?'':values.quick}),shared?'Search':'Apply filters');
   const quickRoute=key=>{
     const query=new URLSearchParams(values);
     query.delete('page');query.delete('pageSize');
-    if(key==='archive'){query.set('stage','Lost');query.delete('quick');}
+    if(key==='lost'){query.set('stage','Lost');query.delete('quick');}
     else {if(query.get('stage')==='Lost')query.delete('stage');if(key)query.set('quick',key);else query.delete('quick');}
     return route+(query.size?'?'+query:'');
   };
   const pageRoute=n=>{const q=new URLSearchParams(values);q.delete('pageSize');if(n===1)q.delete('page');else q.set('page',n);return route+(q.size?'?'+q:'');};
   const pagination=pages>1?'<nav class="actions" aria-label="Lead pagination">'+(page>1?link('First',pageRoute(1),'small')+link('Previous',pageRoute(page-1),'small'):'')+`<span class="muted">Page ${page} of ${pages}</span>`+(page<pages?link('Next',pageRoute(page+1),'small')+link('Last',pageRoute(pages),'small'):'')+'</nav>':'';
   const resultSummary='<p class="muted" role="status">'+total.toLocaleString('en-IN')+' matching lead'+(total===1?'':'s')+(total>pageSize?' · Showing '+((page-1)*pageSize+1).toLocaleString('en-IN')+'–'+((page-1)*pageSize+rows.length).toLocaleString('en-IN'):'')+'</p>';
-  return heading(shared?'Search leads':archived?'Archived leads':admin?'All leads':'My leads',shared?'Check which businesses have already been contacted.':archived?'Lost leads are archived. Their activity, points and target credit are preserved.':'Manage outreach and lead stages.',
-    link('Add lead','/add','primary'))+stack('<nav class="tabs" aria-label="Lead filters">'+[['','All'],['due','Due today'],['overdue','Overdue'],['hot','Hot'],['won','Won'],...(admin?[['unassigned','Unassigned']]:[]),['archive','Archived']].map(([k,l])=>link(l,quickRoute(k),k===(archived?'archive':values.quick||'')?'primary':'')).join('')+'</nav>','<section class="panel lead-filters" aria-label="Search and filters">'+filtering+(Object.keys(values).length?link('Clear filters',route,'small quiet'):'')+'</section>',shared&&!values.q?empty('Enter a search to find a business.'):resultSummary+pagination+leadTable(rows)+pagination);
+  return heading(shared?'Search leads':lostOnly?'Lost leads':admin?'All leads':'My leads',shared?'Check which businesses have already been contacted.':lostOnly?'Review lost leads. Activity, points and target credit are preserved.':'Manage outreach and lead stages.',
+    link('Add lead','/add','primary'))+stack('<nav class="tabs" aria-label="Lead filters">'+[['','All'],['due','Due today'],['overdue','Overdue'],['hot','Hot'],['won','Won'],...(admin?[['unassigned','Unassigned']]:[]),['lost','Lost']].map(([k,l])=>link(l,quickRoute(k),k===(lostOnly?'lost':values.quick||'')?'primary':'')).join('')+'</nav>','<section class="panel lead-filters" aria-label="Search and filters">'+filtering+(Object.keys(values).length?link('Clear filters',route,'small quiet'):'')+'</section>',shared&&!values.q?empty('Enter a search to find a business.'):resultSummary+pagination+leadTable(rows)+pagination);
 }
 async function leadForm(row){
   const data=row??{};
