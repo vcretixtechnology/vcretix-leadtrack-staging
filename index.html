@@ -243,9 +243,10 @@ html[data-christmas] .layout :is(.tabs,.record-tabs) .button.primary{background:
 html[data-christmas] #christmas-snow{z-index:7}
 html[data-christmas] #christmas-snow i{box-shadow:0 0 1px 1px #468a7e4a,0 0 5px #fff9;opacity:var(--o)}
 html[data-christmas] #christmas-snow i.flake-large{color:#fff;box-shadow:none;text-shadow:0 0 2px #37776d,0 0 4px #fff;font-weight:700}
-.holiday-sleigh{top:var(--sky-y,85px);left:auto;right:-255px;z-index:1;font-size:clamp(27px,3.7vw,43px);filter:drop-shadow(0 3px 5px #123f3b65);animation:holiday-sleigh-cross var(--fly-time,13s) linear forwards}
-.holiday-sleigh .sleigh-trail{font-size:.55em;color:#dba838;text-shadow:0 0 6px #fff8b9;letter-spacing:.3em}
-@keyframes holiday-sleigh-cross{0%{transform:translate3d(0,0,0) rotate(2deg)}35%{transform:translate3d(calc(-35vw - 90px),-22px,0) rotate(-3deg)}70%{transform:translate3d(calc(-70vw - 180px),12px,0) rotate(2deg)}100%{transform:translate3d(calc(-100vw - 300px),-14px,0) rotate(-3deg)}}
+.holiday-sleigh{--sleigh-width:clamp(300px,38vw,560px);top:var(--sky-y,85px);left:auto;right:calc(0px - var(--sleigh-width) - 24px);width:var(--sleigh-width);height:auto;z-index:1;pointer-events:none;filter:drop-shadow(0 5px 8px #123f3b3d);animation:holiday-sleigh-cross var(--fly-time,13s) linear forwards}
+.holiday-sleigh img{display:block;width:100%;height:auto;object-fit:contain;user-select:none;pointer-events:none}
+@media(max-width:660px){.holiday-sleigh{--sleigh-width:clamp(240px,72vw,380px)}}
+@keyframes holiday-sleigh-cross{0%{transform:translate3d(0,0,0) rotate(2deg)}35%{transform:translate3d(calc(-35vw - var(--sleigh-width) * .35 - 24px),-22px,0) rotate(-3deg)}70%{transform:translate3d(calc(-70vw - var(--sleigh-width) * .7 - 24px),12px,0) rotate(2deg)}100%{transform:translate3d(calc(-100vw - var(--sleigh-width) - 48px),-14px,0) rotate(-3deg)}}
 .holiday-firework{position:absolute;left:var(--fx);top:var(--fy);width:var(--size);height:var(--size);border-radius:999px;background:var(--color);box-shadow:0 0 6px var(--color),0 0 2px #324e433d;animation:winter-firework 2.25s var(--wait) cubic-bezier(.12,.7,.28,1) both}
 .holiday-firework.flash{width:15px;height:15px;background:#fff4b8;box-shadow:0 0 22px 7px #f8c46b80;animation:winter-flash .75s var(--wait) ease-out both}
 @keyframes winter-firework{0%{opacity:0;transform:translate3d(0,0,0) scale(.1)}12%{opacity:1;transform:translate3d(0,0,0) scale(1)}70%{opacity:.9}100%{opacity:0;transform:translate3d(var(--dx),var(--dy),0) scale(.15)}}
@@ -467,7 +468,8 @@ html[data-christmas] .carry-stat{background:var(--winter-surface);border-color:v
   function sleigh(force=false){
     if(!canAmbient()||layer.querySelector('.holiday-sleigh'))return;
     const el=document.createElement('div'),duration=10+Math.random()*6;
-    el.className='holiday-sleigh';el.innerHTML='🦌 🦌 🦌 🛷🎅 <span class="sleigh-trail">✦ ✧ ✦</span>';
+    el.className='holiday-sleigh';el.setAttribute('aria-hidden','true');
+    const img=document.createElement('img');img.src='./holiday-santa-sleigh.webp';img.alt='';img.draggable=false;img.width=1344;img.height=614;el.append(img);
     el.style.setProperty('--sky-y',Math.round(66+Math.random()*Math.min(125,innerHeight*.15))+'px');
     el.style.setProperty('--fly-time',duration+'s');
     layer.append(el);setTimeout(()=>el.remove(),duration*1000+300);
