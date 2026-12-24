@@ -103,6 +103,7 @@ async function settings(){
   const data=await api('settings');
   const set=type=>post('settings',values=>({...values,type}));
   return heading('Settings','Manage company dates, review thresholds and jobs.')+stack(
+    (document.documentElement.hasAttribute('data-christmas')?panel('Christmas greeting',form(field('message','Message from Vcretix management',{type:'textarea',value:data.settings.christmas_greeting??'Wishing the Vcretix family a joyful holiday season.',required:true})+'<p class="muted">Shown to the team on their holiday dashboard. Up to 320 characters.</p>',set('christmas-greeting'),'Save greeting')):''),
     panel('Company holidays',form(fields(field('day','Holiday date',{type:'date',required:true}),field('label','Holiday name',{required:true})),set('holiday'),'Save holiday')+
       table(['Date','Holiday'],data.holidays.map(x=>[esc(date(x.day)),esc(x.label)]))),
     panel('Weekly stars',form(field('basis','Star point basis',{choices:[['net','Weekly net points'],['earned','Weekly earned points excluding target deductions']],
