@@ -1,5 +1,5 @@
 import { appUrl, routeSearch, downloadApi,api,base,params,esc,leadLink,link,date,today,pct,heading,panel,stack,details,pill,metrics,table,empty,info,fields,field,check,
-  form,post,fileData,notify,queryGo,profileFields,tokenForm,logoBlock} from './app.js';
+  form,post,fileData,notify,reload,queryGo,profileFields,tokenForm,logoBlock} from './app.js';
 import {stages,peopleOptions,perfScore} from './views.js';
 
 function bars(rows,label){
@@ -55,9 +55,10 @@ function account(row){
   const reset=form('',async(values,element)=>{
     tokenForm(element,'/recover',await api('intern/'+row.id+'/recovery',values));
   },'Create reset link');
+  const remove=details('Delete account permanently','<div class="account-danger"><p><strong>This cannot be undone.</strong> The intern’s personal profile, photos, credentials and access are erased. Existing leads and points stay under an anonymous historical record; reassign any open leads as needed.</p>'+form(field('confirmation','Type DELETE to confirm',{required:true,autocomplete:'off'}),async values=>{if(values.confirmation!=='DELETE')throw new Error('Type DELETE to confirm.');await api('intern/'+row.id+'/delete',values);notify('Intern profile permanently deleted.');await reload();},'Delete account permanently')+'</div>');
   return details(row.name+' · '+row.leads+' leads','<div class="actions">'+pill(row.status)+'</div>'+info(Object.entries(profileFields).map(([key,label])=>[label,esc(row[key]??row.profile[key])]))+
     (row.profile.photo?`<a class="button small" href="#" data-download="media/${Number(row.profile.photo)}" target="_blank" rel="noreferrer">Open photo</a>`:'')+
-    (row.reason?`<p class="muted">${esc(row.reason)}</p>`:'')+decisions+reset);
+    (row.reason?`<p class="muted">${esc(row.reason)}</p>`:'')+decisions+reset+remove);
 }
 async function interns(){
   const model=await api('approvals');
