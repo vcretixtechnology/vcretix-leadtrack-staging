@@ -88,6 +88,12 @@ clip-path:polygon(50% 0,66% 28%,59% 28%,82% 56%,72% 56%,100% 92%,56% 92%,56% 100
 .christmas-ornament.ornament-two{right:9%;top:44px;width:17px;height:17px;background:radial-gradient(circle at 30% 25%,#f5b5a9,#c96962 45%,#83363e)}
 .christmas-ornament.ornament-two::before{height:44px}
 .christmas-auth{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.75rem;margin-top:.3rem}
+.auth-brand .christmas-scene{position:absolute;z-index:0;inset:auto 0 0 auto;width:min(55%,350px);height:150px;opacity:.8}
+.auth-brand .christmas-scene .christmas-tree{right:18%}
+.auth-brand .christmas-scene .christmas-tree.tree-back{right:3%}
+.auth-brand .christmas-scene .christmas-ornament{display:none}
+.auth-brand .christmas-lights{position:absolute;z-index:2;inset:13px 24px auto;margin:0;height:19px}
+@media(max-width:660px){.auth-brand .christmas-scene{display:none}.auth-brand .christmas-lights{inset:5px 12px auto}}
 .christmas-auth strong{font-size:clamp(1.05rem,2vw,1.5rem);color:#ffe0a0;letter-spacing:-.03em}
 .christmas-auth .christmas-snow-toggle{font-size:.75rem;padding:.45rem .65rem}
 #christmas-snow{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden}
@@ -98,7 +104,7 @@ html[data-holiday-paused] #christmas-snow i,html[data-holiday-paused] .christmas
 @keyframes holiday-twinkle{0%,100%{opacity:.72}50%{opacity:1}}
 @media(max-width:950px){.christmas-sidebar strong{font-size:.7rem}.christmas-snow-toggle{font-size:.6rem;padding:.27rem .34rem}.christmas-scene{width:40%}}
 @media(max-width:660px){.christmas-banner{min-height:140px;padding:1.15rem;margin-bottom:1rem}.christmas-copy{max-width:72%}.christmas-copy .christmas-kicker{font-size:.62rem;letter-spacing:.1em}.christmas-copy h2{font-size:1.5rem}.christmas-copy p{font-size:.83rem}.christmas-scene{width:39%;min-width:115px;opacity:.85}.christmas-tree{right:-5%;bottom:9px;transform:scale(.74);transform-origin:bottom right}.christmas-tree.tree-back{display:none}.christmas-gift.gift-one{right:56%;bottom:8px;transform:scale(.74) rotate(-6deg)}.christmas-gift.gift-two{display:none}.christmas-ornament{right:24%;top:15px;width:14px;height:14px}.christmas-ornament.ornament-two{display:none}#christmas-snow i:nth-child(n+28){display:none}}
-@media(prefers-reduced-motion:reduce){.christmas-lights i{animation:none}#christmas-snow{display:none!important}}
+@media(prefers-reduced-motion:reduce){.christmas-lights i{animation:none}}
 }
 @media print{.christmas-banner,.christmas-sidebar,.christmas-auth,#christmas-snow{display:none!important}}
 
@@ -120,7 +126,7 @@ html[data-holiday-paused] #christmas-snow i,html[data-holiday-paused] .christmas
   const root=document.documentElement,app=document.getElementById('app');
   root.dataset.christmas='true';
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-  let preference='on';try{if(localStorage.getItem('leadtrack-christmas-snow')==='off')preference='off'}catch{}
+  let preference=null;try{const saved=localStorage.getItem('leadtrack-christmas-snow');if(saved==='on'||saved==='off')preference=saved}catch{}
   const snow=document.createElement('div');snow.id='christmas-snow';snow.setAttribute('aria-hidden','true');
   const frag=document.createDocumentFragment();
   for(let i=0;i<44;i++){
@@ -130,13 +136,12 @@ html[data-holiday-paused] #christmas-snow i,html[data-holiday-paused] .christmas
   }
   snow.append(frag);document.body.append(snow);
   function applySnow(){
-    const on=preference==='on'&&!reduce.matches;
+    const on=preference===null?!reduce.matches:preference==='on';
     root.dataset.snow=on?'on':'off';
     document.querySelectorAll('.christmas-snow-toggle').forEach(button=>{
       button.setAttribute('aria-pressed',String(on));
       button.setAttribute('aria-label',on?'Turn snowfall off':'Turn snowfall on');
-      button.title=reduce.matches?'Snowfall disabled by reduced motion preference':(on?'Turn snowfall off':'Turn snowfall on');
-      button.disabled=reduce.matches;
+      button.title=on?'Turn snowfall off':'Turn snowfall on';
       button.innerHTML='<span aria-hidden="true">❄</span><span>'+(on?'Snow on':'Snow off')+'</span>';
     });
   }
@@ -163,10 +168,12 @@ html[data-holiday-paused] #christmas-snow i,html[data-holiday-paused] .christmas
       const greeting=document.createElement('div');greeting.className='christmas-auth';
       greeting.innerHTML='<strong>✦ Merry Christmas ✦</strong>'+controls();
       branding.append(greeting);
+      const scene=document.createElement('div');scene.className='christmas-scene';scene.setAttribute('aria-hidden','true');scene.innerHTML=decoration.slice(decoration.indexOf('>')+1,-6);branding.append(scene);
+      const garland=document.createElement('div');garland.className='christmas-lights';garland.setAttribute('aria-hidden','true');garland.innerHTML=Array.from({length:18},(_,i)=>'<i style="--bulb:'+bulbs[i%bulbs.length]+';--dip:'+(Math.sin(i*Math.PI/17)*5).toFixed(1)+'px;--delay:'+(-i*.23)+'s"></i>').join('');branding.append(garland);
     }
     applySnow();
   }
-  app.addEventListener('click',e=>{const button=e.target.closest('.christmas-snow-toggle');if(!button||reduce.matches)return;preference=preference==='on'?'off':'on';try{localStorage.setItem('leadtrack-christmas-snow',preference)}catch{}applySnow();});
+  app.addEventListener('click',e=>{const button=e.target.closest('.christmas-snow-toggle');if(!button)return;preference=root.dataset.snow==='on'?'off':'on';try{localStorage.setItem('leadtrack-christmas-snow',preference)}catch{}applySnow();});
   reduce.addEventListener?.('change',applySnow);
   document.addEventListener('visibilitychange',()=>root.toggleAttribute('data-holiday-paused',document.hidden));
   new MutationObserver(decorate).observe(app,{childList:true});
