@@ -73,6 +73,19 @@ export async function api(route,data){
     }
     throw Object.assign(new Error(body.error),{details:body.details});
   }
+  if(document.documentElement.hasAttribute('data-christmas')){
+    let kind=null;
+    if(data!==undefined && !body?.repeated){
+      if(route==='leads' && body?.id)kind='lead';
+      else if(/^leads\/\d+\/action$/.test(route) && ['demo','meeting','won'].includes(data.type))kind=data.type;
+      if(route==='settings'&&data.type==='christmas-greeting')window.dispatchEvent(new CustomEvent('leadtrack:christmas-message',{detail:{message:data.message}}));
+    }else if(data===undefined&&route==='today'&&user?.role==='intern'&&Number(body.target)>0&&Number(body.qualified)>=Number(body.target)){
+      const k='leadtrack-christmas-target:'+user.id+':'+body.day;
+      let shown=false;try{shown=localStorage.getItem(k)==='1';if(!shown)localStorage.setItem(k,'1')}catch{}
+      if(!shown)kind='target';
+    }
+    if(kind)window.dispatchEvent(new CustomEvent('leadtrack:christmas-celebrate',{detail:{kind}}));
+  }
   return body;
 }
 export async function downloadApi(route) {
@@ -511,6 +524,12 @@ app.addEventListener('click',async event=>{
   }catch(error){notify(error.message);}
 });
 if(typeof window!=='undefined')setInterval(()=>{if(!document.hidden && user?.status==='active' && path()==='/notifications')reload();},60000);
+addEventListener('leadtrack:christmas-greeting-request',async()=>{
+  if(!user||user.status!=='active')return;
+  try{const result=await api('christmas-greeting');
+    window.dispatchEvent(new CustomEvent('leadtrack:christmas-message',{detail:{message:result.message}}));
+  }catch{/* The seasonal greeting falls back to its default. */}
+});
 addEventListener('popstate',reload);
 refreshSession().catch(error=>{
   app.setAttribute('aria-busy','false');
