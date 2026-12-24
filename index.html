@@ -99,6 +99,8 @@ clip-path:polygon(50% 0,66% 28%,59% 28%,82% 56%,72% 56%,100% 92%,56% 92%,56% 100
 #christmas-snow{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden}
 #christmas-snow i{position:absolute;left:var(--x);top:-12px;width:var(--s);height:var(--s);border-radius:50%;background:#fff;box-shadow:0 0 1px #6c9b9a99,0 0 3px #b4e1da88;opacity:var(--o);animation:christmas-fall var(--d) var(--delay) linear infinite;will-change:transform}
 html[data-snow="off"] #christmas-snow{display:none}
+html[data-snow="on"] #christmas-snow i{animation:christmas-fall var(--d) var(--delay) linear infinite!important}
+html[data-holiday-paused][data-snow="on"] #christmas-snow i{animation-play-state:paused!important}
 html[data-holiday-paused] #christmas-snow i,html[data-holiday-paused] .christmas-lights i{animation-play-state:paused}
 @keyframes christmas-fall{0%{transform:translate3d(0,-2vh,0)}35%{transform:translate3d(var(--drift),36vh,0)}70%{transform:translate3d(calc(var(--drift) * -.45),72vh,0)}100%{transform:translate3d(var(--drift),105vh,0)}}
 @keyframes holiday-twinkle{0%,100%{opacity:.72}50%{opacity:1}}
