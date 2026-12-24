@@ -9,6 +9,7 @@ function bars(rows,label){
 }
 async function overview(){
   const data=await api('overview'+routeSearch());
+  const carryover=await api('carryover').catch(()=>null);
   const credit = person => person.targetCredit ?? person.days.reduce((sum, day) =>
     sum + Math.min(day.qualified, day.target ?? 0), 0);
   const teamCredit = data.performance.reduce((sum, person) => sum + credit(person), 0);
@@ -36,10 +37,20 @@ async function overview(){
     attendance.map(person=>details(person.name+' · Daily breakdown',table(['Date (IST)','Sign-in','Leads generated','Qualified'],person.work.map(day=>[
       esc(date(day.day)),day.signed_in?pill('Signed in'):'—',esc(day.generated),esc(person.days.find(row=>row.day===day.day)?.qualified??0)
     ])))).join('')) : '';
+  const carryRows=carryover?.people?.filter(p=>!selected.assignee||Number(selected.assignee)===p.id)??[];
+  const negative=n=>'<strong class="carry-number '+(Number(n)>0?'is-negative':'is-clear')+'">'+(Number(n)>0?'−'+esc(n):'0')+'</strong>';
+  const carryPanel=panel('Carried-forward lead targets',
+    '<p class="muted">Live balance as of '+esc(date(carryover?.day??data.day))+' (IST). Separate from your regular targets and points. Missed closed-day leads carry forward; surplus qualifications reduce the old balance. Waived days add no shortfall.</p>'+
+    (carryover?carryRows.length?'<div class="carry-grid"><div class="carry-stat"><span>Team carry-forward balance</span>'+negative(carryRows.reduce((n,p)=>n+p.carried,0))+'</div><div class="carry-stat"><span>Extra leads recovered today</span><strong>'+esc(carryRows.reduce((n,p)=>n+p.recovered,0))+'</strong></div><div class="carry-stat"><span>Combined leads remaining</span><strong>'+esc(carryRows.reduce((n,p)=>n+p.remaining,0))+'</strong></div></div>'+
+    table(['Intern','Opening balance','Regular target today','Combined requirement','Qualified today','Old balance remaining','Remaining today'],carryRows.map(p=>[
+      esc(p.name),negative(p.carried),esc(p.target??'No target'),esc(p.required),esc(p.qualified),negative(p.carryRemaining),esc(p.remaining)
+    ])):empty('No active interns in this selection.'):empty('Carry-forward balance is temporarily unavailable. Reload to retry.'))+
+    '<small class="muted">On no-target days, catching up is optional. Today’s shortfall is only carried to tomorrow when the day closes. No points are changed.</small>');
   return heading('Overview','Track your team, follow-ups and sales pipeline.',link('Team targets','/targets')+link('Review approvals','/approvals','primary'))+stack(
     '<div class="overview-period">'+details('Reporting period · '+date(data.from)+' to '+date(data.to),filters)+'</div>',
     panel('Performance snapshot','<p class="muted target-note">Target credit counts approved qualifications up to each day’s target.</p>'+metrics(['New leads',data.newLeads],['Qualifying leads',data.qualified],['Target progress',sum('total')?(teamCredit)+'/'+sum('total'):'—',pct(teamCredit,sum('total'))],
       ['Outreach attempts',data.attempts],['Approved demos',award('demo')],['Approved meetings',award('meeting')],['Verified wins',award('won')],['Pending reviews',data.tasks])),
+    '<div class="carry-section">'+carryPanel+'</div>',
     '<div class="overview-priorities">'+panel('Needs action',needs)+panel('Team progress',table(['Intern','Score','Credit / target','Completion','Points','Overdue'],data.performance.map(x=>{const od=x.overdueNow??data.followup.filter(f=>f.assignee===x.id&&f.queue==='Overdue').length,s=teamScore(x,od);return [link(x.name,'/performance?person='+x.id+'&from='+data.from+'&to='+data.to,'quiet'),`<span class="scorebar" title="Score ${s}/100"><i style="width:${s}%"></i><b>${s}</b></span>`,esc((credit(x))+' / '+x.total),esc(pct(credit(x),x.total)),esc(x.points),esc(od)];})))+'</div>',
     panel('Pipeline and lead activity',`<div class="grid">${panel('Pipeline by stage',bars(data.stages,'Pipeline by stage'))}${panel('Daily qualifying leads',bars([...trend].slice(-12).map(([day,count])=>({label:date(day),count})),'Trend'))}${panel('By niche',bars(data.niches,'Leads by niche'))}${panel('By location',bars(data.locations,'Leads by location'))}</div>`),
     attendancePanel,
