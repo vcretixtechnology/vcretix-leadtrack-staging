@@ -131,11 +131,11 @@ function auth(route){
       },'Sign in')+'<p class="muted">Forgot your password? Request a secure link from the administrator.</p>');
 }
 const nav={
-  admin:[['Overview','overview'],['All Leads','leads'],['Demos','demos'],['Sales & products','sales'],['Document generator','documents'],['Follow-ups','queue'],['Interns','interns'],['Approvals','approvals'],['Targets & Points','targets'],['Point History','points'],
+  admin:[['Overview','overview'],['All Leads','leads'],['Demos','demos'],['Sales & products','sales'],['Document generator','documents'],['Document library','document-library'],['Follow-ups','queue'],['Interns','interns'],['Approvals','approvals'],['Targets & Points','targets'],['Point History','points'],
     ['Reports','reports'],['Import & Export','transfer'],['Settings','settings'],['Leaderboard','leaderboard'],['Notifications','notifications']],
   intern:[['Today','today'],['My leads','leads'],['Add lead','add'],['Document generator','documents'],['Follow-ups','queue'],['My performance','performance'],['Point History','points'],['Leaderboard','leaderboard'],['Notifications','notifications'],['My profile','profile'],['Account settings','account'],['Me','me']]
 };
-const adminGroups=[['Work',['overview','leads','documents','queue','notifications']],['Sales',['demos','sales']],['Team',['interns','approvals','targets','points','leaderboard']],['Admin',['reports','transfer','settings']]];
+const adminGroups=[['Work',['overview','leads','documents','document-library','queue','notifications']],['Sales',['demos','sales']],['Team',['interns','approvals','targets','points','leaderboard']],['Admin',['reports','transfer','settings']]];
 const internGroups=[['Outreach',['today','leads','add','documents','queue']],['Performance',['performance','points','leaderboard']],['Account',['notifications','profile','account']]];
 const openGroups=new Set(adminGroups.map(([group])=>group));
 const navigationIcons = {
@@ -145,6 +145,7 @@ const navigationIcons = {
   leads: 'M4 4h16v16H4z M8 9h8 M8 13h8 M8 17h4',
   add: 'M12 4v16 M4 12h16',
   documents: 'M5 3h9l5 5v13H5z M14 3v6h5 M9 13h6 M9 17h5',
+  'document-library': 'M3 6h7l2 2h9v12H3z M8 12h8 M8 16h8',
   queue: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 7v5l3 2',
   notifications: 'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4z M10 21h4',
   demos: 'M3 5h18v14H3z M10 9v6l5-3z',
