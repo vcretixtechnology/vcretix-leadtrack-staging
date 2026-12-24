@@ -246,7 +246,7 @@ html[data-christmas] #christmas-snow i.flake-large{color:#fff;box-shadow:none;te
 .holiday-sleigh{top:var(--sky-y,85px);left:auto;right:-255px;z-index:1;font-size:clamp(27px,3.7vw,43px);filter:drop-shadow(0 3px 5px #123f3b65);animation:holiday-sleigh-cross var(--fly-time,13s) linear forwards}
 .holiday-sleigh .sleigh-trail{font-size:.55em;color:#dba838;text-shadow:0 0 6px #fff8b9;letter-spacing:.3em}
 @keyframes holiday-sleigh-cross{0%{transform:translate3d(0,0,0) rotate(2deg)}35%{transform:translate3d(calc(-35vw - 90px),-22px,0) rotate(-3deg)}70%{transform:translate3d(calc(-70vw - 180px),12px,0) rotate(2deg)}100%{transform:translate3d(calc(-100vw - 300px),-14px,0) rotate(-3deg)}}
-.holiday-firework{position:absolute;left:var(--fx);top:var(--fy);width:var(--size);height:var(--size);border-radius:999px;background:var(--color);box-shadow:0 0 6px var(--color),0 0 2px #324e433d;animation:winter-firework 1.65s var(--wait) cubic-bezier(.12,.7,.28,1) both}
+.holiday-firework{position:absolute;left:var(--fx);top:var(--fy);width:var(--size);height:var(--size);border-radius:999px;background:var(--color);box-shadow:0 0 6px var(--color),0 0 2px #324e433d;animation:winter-firework 2.25s var(--wait) cubic-bezier(.12,.7,.28,1) both}
 .holiday-firework.flash{width:15px;height:15px;background:#fff4b8;box-shadow:0 0 22px 7px #f8c46b80;animation:winter-flash .75s var(--wait) ease-out both}
 @keyframes winter-firework{0%{opacity:0;transform:translate3d(0,0,0) scale(.1)}12%{opacity:1;transform:translate3d(0,0,0) scale(1)}70%{opacity:.9}100%{opacity:0;transform:translate3d(var(--dx),var(--dy),0) scale(.15)}}
 @keyframes winter-flash{0%{opacity:0;transform:scale(.1)}20%{opacity:.55;transform:scale(1)}100%{opacity:0;transform:scale(2.4)}}
@@ -257,11 +257,12 @@ html[data-christmas] .layout .metric{min-height:88px}
 }
 @media(prefers-reduced-motion:reduce){
 html[data-holiday-motion="on"] #holiday-visual-layer .holiday-sleigh{animation:holiday-sleigh-cross var(--fly-time,13s) linear forwards!important}
-html[data-holiday-motion="on"] #holiday-visual-layer .holiday-firework:not(.flash){animation:winter-firework 1.65s var(--wait) cubic-bezier(.12,.7,.28,1) both!important}
+html[data-holiday-motion="on"] #holiday-visual-layer .holiday-firework:not(.flash){animation:winter-firework 2.25s var(--wait) cubic-bezier(.12,.7,.28,1) both!important}
 html[data-holiday-motion="on"] #holiday-visual-layer .holiday-firework.flash{animation:winter-flash .75s var(--wait) ease-out both!important}
 }
 }
 </style>
+<style id="christmas-welcome-accessibility">@media(prefers-reduced-motion:reduce){html[data-holiday-intro="on"] #holiday-intro .holiday-intro-inner img,html[data-holiday-intro="on"] #holiday-intro .holiday-intro-progress i,html[data-holiday-intro="on"] #holiday-intro :is(h2,p,small),html[data-holiday-intro="on"] #holiday-intro::before{animation:none!important;opacity:1!important;transform:none!important}}</style>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -344,12 +345,13 @@ html[data-holiday-motion="on"] #holiday-visual-layer .holiday-firework.flash{ani
   const dateKey=()=>Object.fromEntries(dateParts.formatToParts(new Date()).map(x=>[x.type,x.value]));
   const read=(k)=>{try{return localStorage.getItem(k)}catch{return null}};
   const save=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
-  const defaults={motion:!reduce.matches,intro:!reduce.matches,trail:false};
-  const options={};for(const k of Object.keys(defaults)){const stored=read('leadtrack-holiday-'+k);options[k]=stored===null?defaults[k]:stored==='on'}
+  const defaults={motion:!reduce.matches,intro:true,trail:false};
+  const prefKey=k=>'leadtrack-holiday-'+(k==='intro'?'login-intro':k);
+  const options={};for(const k of Object.keys(defaults)){const stored=read(prefKey(k));options[k]=stored===null?defaults[k]:stored==='on'}
   const layer=document.createElement('div');layer.id='holiday-visual-layer';layer.setAttribute('aria-hidden','true');document.body.append(layer);
   let greeting='Wishing the Vcretix family a joyful holiday season.',requested=false;
   const colors=['#f5cf7c','#e06a68','#8bc7a1','#ffffff','#f2e19c'];
-  const dayKey=()=>{const p=dateKey();return p.year+'-'+p.month+'-'+p.day};
+  let workspaceActive=false,welcomePending=false,fireworkTimer=0,sleighTimer=0;
   function setOptions(){root.dataset.holidayMotion=options.motion?'on':'off';root.dataset.holidayIntro=options.intro?'on':'off';
     if(!options.motion)layer.replaceChildren();
     app.querySelectorAll('[data-holiday-pref]').forEach(e=>{e.checked=!!options[e.dataset.holidayPref]});
@@ -392,9 +394,6 @@ html[data-holiday-motion="on"] #holiday-visual-layer .holiday-firework.flash{ani
   function intro(force=false){
     if(!force&&!options.intro)return;
     if(document.getElementById('holiday-intro'))return;
-    const key='leadtrack-holiday-intro-date';
-    if(!force&&read(key)===dayKey())return;
-    save(key,dayKey());
     const dialog=document.createElement('dialog');dialog.id='holiday-intro';dialog.setAttribute('aria-label','Christmas welcome');
     dialog.innerHTML='<div class="holiday-intro-inner"><img src="'+document.querySelector('meta[name=leadtrack-base]').content+'/vcretix-white.png" alt="Vcretix Technology"><small>LeadTrack · Holiday edition</small><h2>Merry Christmas!</h2><p>You Dream. We Create.</p><div class="holiday-intro-progress" aria-hidden="true"><i></i></div></div><button type="button" class="holiday-intro-skip">Skip intro ›</button>';
     document.body.append(dialog);
@@ -410,7 +409,7 @@ html[data-holiday-motion="on"] #holiday-visual-layer .holiday-firework.flash{ani
     }
     if(sidebar&&!sidebar.querySelector('.holiday-effects')){
       const details=document.createElement('details');details.className='holiday-effects';
-      details.innerHTML='<summary>Festive effects</summary><label><input type="checkbox" data-holiday-pref="motion"> Fireworks, sleigh &amp; celebrations</label><label><input type="checkbox" data-holiday-pref="intro"> Daily welcome</label><label><input type="checkbox" data-holiday-pref="trail"> Cursor sparkles</label><div class="holiday-preview-buttons"><button type="button" data-holiday-preview="intro">Preview intro</button><button type="button" data-holiday-preview="effects">Preview fireworks &amp; sleigh</button></div>';
+      details.innerHTML='<summary>Festive effects</summary><label><input type="checkbox" data-holiday-pref="motion"> Fireworks, sleigh &amp; celebrations</label><label><input type="checkbox" data-holiday-pref="intro"> Welcome on sign-in</label><label><input type="checkbox" data-holiday-pref="trail"> Cursor sparkles</label><div class="holiday-preview-buttons"><button type="button" data-holiday-preview="intro">Preview intro</button><button type="button" data-holiday-preview="effects">Preview fireworks &amp; sleigh</button></div>';
       sidebar.append(details);setOptions();
     }
     if(sidebar&&!requested){requested=true;window.dispatchEvent(new CustomEvent('leadtrack:christmas-greeting-request'))}
@@ -421,16 +420,25 @@ html[data-holiday-motion="on"] #holiday-visual-layer .holiday-firework.flash{ani
       const countdown=document.createElement('div');countdown.className='holiday-countdown';countdown.innerHTML='<span class="holiday-countdown-label">New Year in</span><span class="holiday-countdown-time"></span>';copy.append(countdown);tick();
       const btn=document.createElement('button');btn.type='button';btn.className='holiday-tree-button';btn.setAttribute('aria-pressed','false');btn.textContent='✦ Light up tree';banner.append(btn);
       banner.querySelectorAll('.christmas-tree:not(.tree-back)').forEach(tree=>{const f=document.createElement('i');f.className='tree-side';const b=f.cloneNode();b.classList.add('second');tree.insertBefore(f,tree.firstChild);tree.insertBefore(b,tree.firstChild)});
-      // Only on the authenticated dashboard, once per calendar day.
-      setTimeout(()=>{if(app.querySelector('.christmas-banner'))intro()},180);
+    }
+    const signedIn=!!app.querySelector('.layout[data-workspace]');
+    if(signedIn&&!workspaceActive){
+      workspaceActive=true;
+      // One welcome per signed-in workspace entry, including an authenticated reload.
+      welcomePending=options.intro;
+      if(welcomePending&&!document.hidden){welcomePending=false;intro()}
+      scheduleAmbient();
+    }else if(!signedIn&&workspaceActive){
+      workspaceActive=false;welcomePending=false;stopAmbient();layer.replaceChildren();
+      const old=document.getElementById('holiday-intro');if(old){if(old.open)old.close();old.remove()}
     }
   }
-  app.addEventListener('change',e=>{const key=e.target.dataset.holidayPref;if(!Object.hasOwn(options,key))return;options[key]=e.target.checked;save('leadtrack-holiday-'+key,options[key]?'on':'off');setOptions()});
+  app.addEventListener('change',e=>{const key=e.target.dataset.holidayPref;if(!Object.hasOwn(options,key))return;options[key]=e.target.checked;save(prefKey(key),options[key]?'on':'off');setOptions();if(key==='motion'){stopAmbient();scheduleAmbient()}});
   app.addEventListener('click',e=>{
     const btn=e.target.closest('[data-holiday-preview],.holiday-tree-button');if(!btn)return;e.preventDefault();e.stopImmediatePropagation();
     if(btn.dataset.holidayPreview==='intro'){intro(true);return}
     if(btn.dataset.holidayPreview==='effects'){
-      if(!options.motion){options.motion=true;save('leadtrack-holiday-motion','on');setOptions()}
+      if(!options.motion){options.motion=true;save(prefKey('motion'),'on');setOptions();scheduleAmbient()}
       fireworks(true);sleigh(true);celebrate('preview');return;
     }
     const banner=btn.closest('.christmas-banner'),lit=banner.toggleAttribute('data-tree-lit');btn.setAttribute('aria-pressed',String(lit));btn.textContent=lit?'✦ Tree lit':'✦ Light up tree';
@@ -450,7 +458,7 @@ html[data-holiday-motion="on"] #holiday-visual-layer .holiday-firework.flash{ani
   function fireworks(preview=false){
     if(!canAmbient()||layer.querySelector('.holiday-firework'))return;
     const palette=['#d83e54','#df981e','#26a68a','#428ec6','#f0ba49','#cf5b99'];
-    const count=innerWidth<660?22:34;
+    const count=innerWidth<660?30:40;
     const bursts=preview?2:(Math.random()<.55?2:3);
     for(let b=0;b<bursts;b++){
       const x=(b%2===0?13+Math.random()*25:63+Math.random()*24)+'%';
@@ -459,21 +467,35 @@ html[data-holiday-motion="on"] #holiday-visual-layer .holiday-firework.flash{ani
       flash.style.cssText='--fx:'+x+';--fy:'+y+';--wait:'+delay+'s';layer.append(flash);setTimeout(()=>flash.remove(),Math.ceil((delay+1)*1000));
       for(let i=0;i<count;i++){
         const p=document.createElement('i'),angle=2*Math.PI*i/count+(Math.random()-.5)*.12;
-        const radius=35+Math.random()*Math.min(innerWidth*.19,110);p.className='holiday-firework';
-        p.style.cssText='--fx:'+x+';--fy:'+y+';--wait:'+delay+'s;--dx:'+Math.round(Math.cos(angle)*radius)+'px;--dy:'+Math.round(Math.sin(angle)*radius+20)+'px;--size:'+(2.5+Math.random()*3.5)+'px;--color:'+palette[(b*2+(i%3===0?1:0))%palette.length];
-        layer.append(p);setTimeout(()=>p.remove(),Math.ceil((delay+1.85)*1000))
+        const radius=52+Math.random()*Math.min(innerWidth*.22,142);p.className='holiday-firework';
+        p.style.cssText='--fx:'+x+';--fy:'+y+';--wait:'+delay+'s;--dx:'+Math.round(Math.cos(angle)*radius)+'px;--dy:'+Math.round(Math.sin(angle)*radius+20)+'px;--size:'+(3+Math.random()*4)+'px;--color:'+palette[(b*2+(i%3===0?1:0))%palette.length];
+        layer.append(p);setTimeout(()=>p.remove(),Math.ceil((delay+2.45)*1000))
       }
     }
   }
-  function randomLoop(effect,firstMin,firstMax,min,max){
-    const next=(a,b)=>Math.round((a+Math.random()*(b-a))*1000);
-    function run(){effect();setTimeout(run,next(min,max))}
-    setTimeout(run,next(firstMin,firstMax));
+  function stopAmbient(){
+    clearTimeout(fireworkTimer);clearTimeout(sleighTimer);fireworkTimer=sleighTimer=0;
   }
+  const randomMs=(min,max)=>Math.round((min+Math.random()*(max-min))*1000);
+  function scheduleAmbient(){
+    if(!workspaceActive||!options.motion||document.hidden)return;
+    // Start fresh after login/resume, rather than running timers on the sign-in screen.
+    if(!fireworkTimer)fireworkTimer=setTimeout(function fireworkLoop(){
+      fireworkTimer=0;if(!workspaceActive||!options.motion||document.hidden)return;
+      if(document.getElementById('holiday-intro')){fireworkTimer=setTimeout(fireworkLoop,1800);return}
+      fireworks();fireworkTimer=setTimeout(fireworkLoop,randomMs(24,55));
+    },randomMs(7,15));
+    if(!sleighTimer)sleighTimer=setTimeout(function sleighLoop(){
+      sleighTimer=0;if(!workspaceActive||!options.motion||document.hidden)return;
+      if(document.getElementById('holiday-intro')){sleighTimer=setTimeout(sleighLoop,1800);return}
+      sleigh();sleighTimer=setTimeout(sleighLoop,randomMs(45,100));
+    },randomMs(13,28));
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){stopAmbient();layer.replaceChildren()}else {if(workspaceActive&&welcomePending){welcomePending=false;intro()}scheduleAmbient()}});
   window.addEventListener('leadtrack:christmas-message',e=>{if(typeof e.detail?.message==='string'){greeting=e.detail.message;paintGreeting()}});
   window.addEventListener('leadtrack:christmas-celebrate',e=>celebrate(e.detail?.kind));
-  reduce.addEventListener?.('change',()=>{for(const k of ['motion','intro'])if(read('leadtrack-holiday-'+k)===null)options[k]=!reduce.matches;setOptions()});
-  setOptions();new MutationObserver(decorate).observe(app,{childList:true});decorate();setInterval(tick,1000);randomLoop(sleigh,8,17,55,115);randomLoop(fireworks,18,32,38,85);
+  reduce.addEventListener?.('change',()=>{if(read(prefKey('motion'))===null)options.motion=!reduce.matches;setOptions();stopAmbient();scheduleAmbient()});
+  setOptions();new MutationObserver(decorate).observe(app,{childList:true});decorate();setInterval(tick,1000);
 })();
 
 </script>
