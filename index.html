@@ -28,8 +28,8 @@
       setTimeout(function () { fail('Timed out after 15 seconds. Check your internet connection or press Ctrl + F5.'); }, 15000);
     })();
   </script>
-  <script type="importmap">{"imports":{"/vcretix-leadtrack-staging/app.js":"/vcretix-leadtrack-staging/app.js?v=christmas-deluxe-1","/vcretix-leadtrack-staging/views.js":"/vcretix-leadtrack-staging/views.js?v=christmas-deluxe-1","/vcretix-leadtrack-staging/admin.js":"/vcretix-leadtrack-staging/admin.js?v=christmas-deluxe-1","/vcretix-leadtrack-staging/calendar.js":"/vcretix-leadtrack-staging/calendar.js?v=outreach-points-1"}}</script>
-  <script type="module" src="/vcretix-leadtrack-staging/app.js?v=christmas-deluxe-1"></script>
+  <script type="importmap">{"imports":{"/vcretix-leadtrack-staging/app.js":"/vcretix-leadtrack-staging/app.js?v=carryover-target-1","/vcretix-leadtrack-staging/views.js":"/vcretix-leadtrack-staging/views.js?v=carryover-target-1","/vcretix-leadtrack-staging/admin.js":"/vcretix-leadtrack-staging/admin.js?v=carryover-target-1","/vcretix-leadtrack-staging/calendar.js":"/vcretix-leadtrack-staging/calendar.js?v=outreach-points-1"}}</script>
+  <script type="module" src="/vcretix-leadtrack-staging/app.js?v=carryover-target-1"></script>
   <style id="christmas-theme">
 
 /* LeadTrack seasonal layer — active only during the Christmas period. */
@@ -263,6 +263,23 @@ html[data-holiday-motion="on"] #holiday-visual-layer .holiday-firework.flash{ani
 }
 </style>
 <style id="christmas-welcome-accessibility">@media(prefers-reduced-motion:reduce){html[data-holiday-intro="on"] #holiday-intro .holiday-intro-inner img,html[data-holiday-intro="on"] #holiday-intro .holiday-intro-progress i,html[data-holiday-intro="on"] #holiday-intro :is(h2,p,small),html[data-holiday-intro="on"] #holiday-intro::before{animation:none!important;opacity:1!important;transform:none!important}}</style>
+<style id="carryover-style">
+@media screen{
+.carry-section .panel{border-left:4px solid #ba514d!important}
+.carry-section .panel>p{margin:.45rem 0 .8rem}
+.carry-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:.65rem;margin:.9rem 0 1.1rem}
+.carry-stat{display:flex;flex-direction:column;gap:.4rem;padding:.9rem 1rem;border:1px solid #d8e4df;border-radius:13px;background:linear-gradient(135deg,#fff,#f1f8f4);min-width:0}
+.carry-stat>span{font-size:.84rem;font-weight:600;color:#4d6961}
+.carry-stat>strong{font-size:1.8rem;letter-spacing:-.04em;line-height:1.1;font-variant-numeric:tabular-nums;color:#173e36}
+.carry-number.is-negative,.carry-stat>strong.is-negative{color:#b53639!important;font-weight:750;font-variant-numeric:tabular-nums}
+.carry-number.is-clear,.carry-stat>strong.is-clear{color:#287753!important}
+.carry-stat small{font-size:.74rem;color:#506a62}
+.carry-section .table-wrap{overflow-x:auto}
+.carry-section .table-wrap table{min-width:740px}
+html[data-christmas] .carry-stat{background:var(--winter-surface);border-color:var(--winter-border)}
+@media(max-width:600px){.carry-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}.carry-stat{padding:.75rem}.carry-stat>strong{font-size:1.5rem}}
+}
+</style>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
