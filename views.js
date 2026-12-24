@@ -445,13 +445,26 @@ function leaderboardTable(rows, compact=false){
     esc(row.rank),esc(row.name),esc(row.points),...(compact?[]:[esc(row.stars?'★'.repeat(row.stars)+' ('+row.stars+')':'-'),esc(row.badges.join(', ')||'-')])
   ]),'No rankings for this period.');
 }
+function christmasRankings(rows){
+  if(!document.documentElement.hasAttribute('data-christmas')||!Array.isArray(rows))return '';
+  const active=rows.filter(r=>Number(r.points)>0);
+  const awards=row=>[
+    Number(row.points)>0?'❄ Snowflake Starter':null,
+    Number(row.points)>=25?'✦ Holiday Hustler':null,
+    Number(row.stars)>0?'★ Golden Star':null,
+    Number(row.rank)===1&&Number(row.points)>0?'♛ Christmas Champion':null
+  ].filter(Boolean);
+  return '<section class="holiday-ranking panel"><h2>Christmas leaderboard</h2><p class="muted">Seasonal badges reflect the selected period’s real points and weekly stars. No bonus points are awarded.</p>'+
+    (active.length?'<div class="holiday-podium">'+active.slice(0,3).map(r=>'<article><div class="holiday-medal medal-'+Math.min(3,Number(r.rank))+'">#'+esc(r.rank)+'</div><h3>'+esc(r.name)+'</h3><strong>'+esc(r.points)+' pts</strong><div class="holiday-badges">'+awards(r).map(x=>'<span>'+esc(x)+'</span>').join('')+'</div></article>').join('')+'</div>':empty('Earn points to appear in the festive rankings.'))+
+    '<div class="holiday-badge-list">'+active.slice(3).map(r=>'<div><strong>'+esc(r.name)+'</strong><div class="holiday-badges">'+awards(r).map(x=>'<span>'+esc(x)+'</span>').join('')+'</div></div>').join('')+'</div><small>Starter: positive points · Hustler: 25+ points · Golden Star: at least one weekly star · Champion: #1 with positive points.</small></section>';
+}
 async function leaderboardView(){
   const choices=[['daily','Daily'],['weekly','Weekly'],['monthly','Monthly'],['all','All time']];
   const period=params().period||'weekly';
   const rows=await api('leaderboard?period='+encodeURIComponent(period));
   return heading('Leaderboard','Rankings use period net points. Stars use the current week.')+stack(
     `<div class="tabs">${choices.map(([key,name])=>link(name,'/leaderboard?period='+key,key===period?'primary':'')).join('')}</div>`,
-    leaderboardTable(rows));
+    christmasRankings(rows),leaderboardTable(rows));
 }
 async function profileView(){
   const [day,historyBlock]=await Promise.all([
