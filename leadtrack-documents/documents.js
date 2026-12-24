@@ -37,10 +37,10 @@ let itemId = 0;
 function addItem(box) {
   const id = ++itemId;
   const row = document.createElement('div');
-  row.className = 'fields';
-  row.innerHTML = `<label>Service description<textarea required name="service${id}" rows="2"></textarea></label>
-    <label>Amount (INR)<input required inputmode="decimal" name="cost${id}"></label>
-    <button class="button small quiet" type="button" data-remove-item>Remove item</button>`;
+  row.className = 'service-item';
+  row.innerHTML = `<label class="service-description"><span>Service description</span><textarea required name="service${id}" rows="2" placeholder="e.g. Website development"></textarea></label>
+    <label class="service-amount"><span>Amount (INR)</span><div class="service-money"><span aria-hidden="true">₹</span><input required inputmode="decimal" name="cost${id}" placeholder="0.00"></div></label>
+    <button class="button small quiet service-remove" type="button" data-remove-item aria-label="Remove service item">Remove</button>`;
   box.querySelector('[data-items]').append(row);
   return row;
 }
@@ -73,7 +73,7 @@ if (typeof document !== 'undefined') {
     const box = event.target.closest('[data-breakdown]');
     if (!box) return;
     if (event.target.closest('[data-add-item]')) addItem(box).querySelector('textarea').focus();
-    else if (event.target.closest('[data-remove-item]')) event.target.parentElement.remove();
+    else if (event.target.closest('[data-remove-item]')) event.target.closest('.service-item').remove();
     else return;
     refreshTotal(box);
   });
@@ -231,7 +231,7 @@ export async function createDocument(kind, values, pdfLib, load = asset, reserve
   return pdf.save();
 }
 
-export function documentPanel({lead, activities, api, today, panel, details, fields, field, form, notify}) {
+export function documentPanel({lead, activities, api, today, panel, details, fields, field, form, notify, downloadApi}) {
   const price = activities.find(item => item.kind === 'won')?.details?.price;
   const projects = ['Billing system', 'Website', 'Logos', 'Social media package'];
   const selected = projects.find(name => (lead.product || '').toLowerCase().startsWith(name.toLowerCase().replace(/s$/, '')));
@@ -248,22 +248,26 @@ export function documentPanel({lead, activities, api, today, panel, details, fie
   ];
   const download = kind => async (values, element) => {
     const pdfLib = await import('./pdf-lib.min.js');
+    const requestKey = element.dataset.documentRequest ||= crypto.randomUUID();
+    let reference = kind === 'agreement' ? clean(values.reference) || 'AGR-' + requestKey.replace(/-/g,'').slice(0,12).toUpperCase() : '';
     const reserve = async () => {
-      const requestKey = element.dataset.invoiceRequest ||= crypto.randomUUID();
       const result = await api('invoice-number', {requestKey});
-      return result.reference;
+      reference = result.reference;
+      return reference;
     };
-    const bytes = await createDocument(kind, values, pdfLib, asset, reserve);
-    const url = URL.createObjectURL(new Blob([bytes], {type: 'application/pdf'}));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = kind + '-' + values.brand.trim().replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 70) + '.pdf';
-    document.body.append(link);
-    link.click();
-    delete element.dataset.invoiceRequest;
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    notify('PDF generated.');
+    const input={...values, ...(kind==='agreement'?{reference}:{})};
+    const bytes = await createDocument(kind, input, pdfLib, asset, reserve);
+    const amountPaise=kind==='invoice' && input.itemized ? breakdown(input).total : cents(clean(input.total),'Project value');
+    const pdf = await new Promise((resolve,reject)=>{
+      const reader=new FileReader();
+      reader.onload=()=>resolve(String(reader.result).split(',')[1]);
+      reader.onerror=()=>reject(new Error('Could not prepare PDF for the archive.'));
+      reader.readAsDataURL(new Blob([bytes],{type:'application/pdf'}));
+    });
+    const saved=await api('generated-document',{requestKey,kind,reference,brand:clean(input.brand),project:clean(input.project),date:clean(input.date),amountPaise,lead:lead.id??null,pdf});
+    await downloadApi('generated-document/'+saved.id);
+    delete element.dataset.documentRequest;
+    notify('PDF saved to the document library and downloaded.');
   };
   return '<div class="document-options">' + (
     details('Generate invoice', form(fields(...shared(true),
@@ -275,9 +279,10 @@ export function documentPanel({lead, activities, api, today, panel, details, fie
       field('description', 'Service description', {type: 'textarea', full: true}),
       `<div class="full" data-breakdown>
         <label class="check"><input type="checkbox" name="itemized">Add cost breakdown</label>
-        <fieldset hidden disabled><legend>Service breakdown</legend>
+        <fieldset class="service-breakdown" hidden disabled><legend>Service breakdown</legend>
+          <p class="muted">List each service and its price. The invoice total updates automatically.</p>
           <div data-items></div>
-          <button type="button" class="button small" data-add-item>+ Add item</button>
+          <button type="button" class="button small service-add" data-add-item>+ Add service</button>
         </fieldset>
         ${field('total', 'Total amount (INR)', {value: price == null ? '' : String(price)})}
       </div>`,
