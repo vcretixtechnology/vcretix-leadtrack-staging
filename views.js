@@ -60,6 +60,8 @@ async function dailyCount(model) {
 }
 async function todayView(){
   const [model,ranking]=await Promise.all([api('today'),api('leaderboard?period=weekly').catch(()=>null)]);
+  const carryover=await api('carryover').catch(()=>null);
+  const carry=carryover?.people?.find(p=>p.id===user.id);
   const reportRoute='/performance?from='+model.day+'&to='+model.day;
   const target=model.target;
   const created=await dailyCount(model);
@@ -71,6 +73,12 @@ async function todayView(){
   const pointCard=panel("Today's points",`<strong class="stat-value">${esc(model.points??'Unavailable')}</strong><p>Points after deductions</p><small>${esc(model.awaiting??0)} awaiting review across all dates</small>`+link('View points history',reportRoute,'small'));
   const targetCard=panel("Qualified lead target",`<strong class="stat-value">${target===null && model.scheduledGoal==null?'No target due':esc(earned)+' / '+esc(target??model.scheduledGoal)}</strong>${progress}<p>${esc(targetNote)}${model.holiday && model.scheduledGoal!=null?' · Scheduled goal, no missed-target deduction':''}</p>`+
     `<small>Leads added today · ${esc(created??'—')}</small>` + (target===null?`<small>Weekday target · ${esc(model.weekdayTarget??'Unassigned')} &nbsp; | &nbsp; Qualified today · ${esc(model.qualified)}</small>`:''));
+  const minus=n=>'<strong class="carry-number '+(n>0?'is-negative':'is-clear')+'">'+(n>0?'−'+esc(n):'0')+'</strong>';
+  const carryPanel='<div class="carry-section">'+panel('Carried-forward lead target',
+    carry?'<p class="muted">Your earlier missed targets are tracked separately. Extra qualifications after today’s regular target reduce this balance.</p>'+
+    '<div class="carry-grid"><div class="carry-stat"><span>Missed leads from earlier days</span>'+minus(carry.carried)+'</div><div class="carry-stat"><span>Combined requirement today</span><strong>'+esc(carry.required)+'</strong><small>'+esc(carry.target??0)+' regular + '+esc(carry.carried)+' carried</small></div><div class="carry-stat"><span>Old balance remaining</span>'+minus(carry.carryRemaining)+'<small>'+esc(carry.recovered)+' recovered today</small></div><div class="carry-stat"><span>Remaining combined leads</span><strong>'+esc(carry.remaining)+'</strong><small>'+esc(carry.qualified)+' qualified today</small></div></div>'+
+    '<p class="muted">'+(carry.target===null?'No regular target today. Catch-up is optional. ':'')+'Today’s unfinished combined requirement carries forward when the day closes. Your regular target and points stay unchanged.</p>':
+    empty('Carry-forward balance is temporarily unavailable. Reload to retry.'))+'</div>';
   const tasks=model.items.filter(x=>x.queue==='Overdue'||x.queue==='Due Today');
   const nextTask=tasks[0];
   const number=nextTask && String(nextTask.whatsapp||nextTask.phone||'').replace(/[^0-9]/g,'');
@@ -82,6 +90,7 @@ async function todayView(){
     '<div class="actions">'+link('Full leaderboard','/leaderboard?period=weekly')+'</div>');
   return heading('Today',date(model.day)+' (IST)',link('My leads','/leads')+link('Add lead','/add','primary'))+stack(
     '<div class="daily-progress">'+targetCard+pointCard+'</div>',
+    carryPanel,
     '<div class="intern-priorities">'+panel('Next follow-ups',nextTask?'<div class="next-task"><div><span class="muted">Next to contact</span>'+leadLink(nextTask)+'<small>'+esc(nextTask.action)+' · '+esc(date(nextTask.due_day))+' '+esc(nextTask.due_time)+'</small></div>'+nextLinks+'</div><ul class="task-list">'+list+'</ul>'+link('All follow-ups','/queue'):empty('You’re caught up. Open a lead to record outreach.')+link('My leads','/leads'))+rankingPanel+'</div>',
     details('How do I earn credit?', '<p>To qualify a lead, add a business name and a valid contact, clear any duplicate review and log a call where you spoke, a client reply or an in-person conversation. Other details can be added later. Each lead qualifies once.</p><p>Demos, meetings and wins earn points after approval. Check History on the lead for its review status. Credit appears on the activity date.</p>'),
     reminders?details('Reminders ('+model.alerts.length+')',reminders):'');
