@@ -30,6 +30,79 @@
   </script>
   <script type="importmap">{"imports":{"/vcretix-leadtrack-staging/app.js":"/vcretix-leadtrack-staging/app.js?v=document-library-1","/vcretix-leadtrack-staging/views.js":"/vcretix-leadtrack-staging/views.js?v=document-library-1","/vcretix-leadtrack-staging/admin.js":"/vcretix-leadtrack-staging/admin.js?v=profile-delete-1","/vcretix-leadtrack-staging/calendar.js":"/vcretix-leadtrack-staging/calendar.js?v=outreach-points-1"}}</script>
   <script type="module" src="/vcretix-leadtrack-staging/app.js?v=document-library-1"></script>
+  <style id="christmas-theme">
+
+/* LeadTrack seasonal layer — active only during the Christmas period. */
+@media screen {
+html[data-christmas] body {background:#f7f8f4}
+html[data-christmas] .layout {background:radial-gradient(ellipse at 90% 0,#fff4e1 0,transparent 29rem),linear-gradient(160deg,#edf5ef,#f7f8f4 38rem)}
+html[data-christmas] .sidebar,html[data-christmas] .auth-brand {
+  background:radial-gradient(ellipse at 15% 5%,#245a43,transparent 48%),radial-gradient(ellipse at 100% 95%,#164a3d,transparent 65%),#082f29;
+  color:#fff;
+}
+html[data-christmas] .sidebar {border-right:1px solid #1b5543}
+html[data-christmas] .sidebar .brand {margin-bottom:.5rem}
+html[data-christmas] .sidebar nav a[aria-current=page]{background:linear-gradient(115deg,#cbe9c5,#e8e5bb);color:#113b30;box-shadow:inset 0 0 0 1px #f9e4a855,0 2px 12px #0002}
+html[data-christmas] .sidebar nav a:hover {background:#ffffff17;color:#fff}
+html[data-christmas] .sidebar nav a[aria-current=page]:hover {color:#113b30;background:#dceecf}
+html[data-christmas] .sidebar details.nav-group > summary,html[data-christmas] .sidebar .nav-section h2{color:#b7d5bd}
+html[data-christmas] .topbar {border-bottom:1px solid #e6ddc8;box-shadow:0 2px 13px #40361608}
+html[data-christmas] .daily-progress .panel:first-child,html[data-christmas] .profile-hero {background:radial-gradient(ellipse at 90% 0,#477d56,transparent 70%),#063c2e}
+html[data-christmas] .content:has(.overview-priorities) .metrics .metric:first-child{background:#164d3c;border-color:#164d3c}
+html[data-christmas] .auth-main {background:radial-gradient(ellipse at 0 0,#f8ead7,transparent 60%),#f3f7f2}
+.christmas-sidebar{flex:none;margin:0 .22rem 1.1rem;border:1px solid #c9b26938;border-radius:12px;padding:.65rem .55rem .6rem;background:linear-gradient(130deg,#ffffff0d,#ffffff03);position:relative}
+.christmas-lights{position:relative;display:flex;justify-content:space-between;align-items:flex-start;gap:3px;margin:-.2rem .1rem .48rem;height:15px}
+.christmas-lights::before{content:"";height:10px;position:absolute;left:0;right:0;top:-4px;border-bottom:1px solid #bcdcae80;border-radius:0 0 50% 50%}
+.christmas-lights i{display:block;width:7px;height:10px;border-radius:3px 3px 65% 65%;background:var(--bulb);box-shadow:0 0 8px var(--bulb);position:relative;top:var(--dip);animation:holiday-twinkle 3.8s var(--delay) ease-in-out infinite}
+.christmas-lights i::before{content:"";display:block;position:absolute;top:-2px;left:1px;width:5px;height:3px;border-radius:1px;background:#62826b}
+.christmas-sidebar-row{display:flex;align-items:center;justify-content:space-between;gap:.25rem}
+.christmas-sidebar strong{font-size:.75rem;font-weight:700;white-space:nowrap;color:#ffe2a2}
+.christmas-snow-toggle{display:inline-flex;flex-shrink:0;align-items:center;justify-content:center;gap:.3rem;border:1px solid #d7e6c64a;background:#ffffff0b;color:#f6f6f0;border-radius:999px;padding:.25rem .4rem;font-size:.65rem;line-height:1.2;cursor:pointer}
+.christmas-snow-toggle:hover{background:#ffffff22}
+.christmas-snow-toggle:focus-visible{outline:2px solid #ffe8a6;outline-offset:2px}
+.christmas-snow-toggle[aria-pressed=false]{opacity:.65}.christmas-snow-toggle span:first-child{font-size:.9rem;line-height:1}
+.christmas-banner{display:flex;position:relative;isolation:isolate;overflow:hidden;min-height:166px;align-items:center;border-radius:19px;border:1px solid #c2a76c55;box-shadow:0 10px 25px #173f2b15;margin:0 0 1.4rem;padding:clamp(1.3rem,3vw,2rem) clamp(1.2rem,3.4vw,2.6rem);color:#fff;background:radial-gradient(ellipse at 92% 24%,#62835466,transparent 42%),radial-gradient(ellipse at 23% 115%,#52907855,transparent 56%),linear-gradient(108deg,#0c362b,#155640 65%,#174b39)}
+.christmas-banner::before{content:"";position:absolute;inset:0;z-index:-1;opacity:.42;background-image:radial-gradient(circle,#fff5c9 1px,transparent 1.9px),radial-gradient(circle,#d3eee3 1px,transparent 1.8px);background-size:39px 39px,57px 57px;background-position:0 0,13px 22px;mask-image:linear-gradient(90deg,transparent 2%,#000 63%)}
+.christmas-copy{max-width:65%;z-index:2;position:relative}
+.christmas-copy .christmas-kicker{display:flex;align-items:center;gap:.5rem;font-size:.73rem;color:#f3d898;font-weight:700;letter-spacing:.15em;text-transform:uppercase;margin-bottom:.5rem}
+.christmas-kicker::before{content:"✦";font-size:.9rem;line-height:1}
+.christmas-copy h2{font-size:clamp(1.65rem,3.1vw,2.7rem);font-weight:720;line-height:1.08;letter-spacing:-.045em;color:#fff}
+.christmas-copy p{font-size:clamp(.85rem,1.3vw,.98rem);color:#ddede1;margin-top:.5rem;line-height:1.5}
+.christmas-scene{position:absolute;inset:0 0 0 auto;width:44%;min-width:255px;overflow:hidden;pointer-events:none}
+.christmas-scene::before{content:"";position:absolute;width:155px;height:155px;border:1px solid #e8d69d38;border-radius:50%;top:-40px;right:10px;box-shadow:0 0 0 20px #e8d69d0b,0 0 0 42px #e8d69d0b}
+.christmas-scene::after{content:"";position:absolute;bottom:-14px;left:10%;right:-12%;height:39px;background:linear-gradient(90deg,#dbeadd92,#fffae4c9);border-radius:55% 50% 0 0/70% 90% 0 0;transform:rotate(-2deg)}
+.christmas-tree{position:absolute;bottom:15px;right:23%;height:135px;width:112px;z-index:1;filter:drop-shadow(0 8px 8px #082b24a0)}
+.christmas-tree .tree-branches{position:absolute;inset:16px 0 7px;background:radial-gradient(circle at 42% 33%,#f8d482 0 3px,transparent 4px),radial-gradient(circle at 65% 48%,#d3655c 0 4px,transparent 5px),radial-gradient(circle at 30% 64%,#f6de99 0 3px,transparent 4px),radial-gradient(circle at 70% 80%,#f7db83 0 4px,transparent 5px),radial-gradient(circle at 46% 87%,#d3655c 0 4px,transparent 5px),repeating-linear-gradient(165deg,transparent 0 24px,#e6d59b80 25px 26px,transparent 27px 43px),linear-gradient(110deg,#8bb56c,#317555 54%,#174e39);
+clip-path:polygon(50% 0,66% 28%,59% 28%,82% 56%,72% 56%,100% 92%,56% 92%,56% 100%,44% 100%,44% 92%,0 92%,28% 56%,18% 56%,41% 28%,34% 28%)}
+.christmas-tree .tree-star{position:absolute;top:0;left:calc(50% - 11px);width:22px;height:22px;background:linear-gradient(135deg,#fff4b4,#e9ae42);clip-path:polygon(50% 0,64% 34%,100% 37%,73% 62%,81% 100%,50% 79%,19% 100%,27% 62%,0 37%,36% 34%);filter:drop-shadow(0 0 8px #f6d375)}
+.christmas-tree.tree-back{transform:scale(.72);transform-origin:bottom right;right:5%;opacity:.7;bottom:17px;z-index:0}
+.christmas-tree.tree-back .tree-branches{background:linear-gradient(125deg,#9bb884,#346b53 56%,#194737)}
+.christmas-gift{position:absolute;bottom:16px;width:32px;height:29px;z-index:3;border-radius:3px;background:linear-gradient(90deg,transparent 44%,#eed49a 44% 57%,transparent 57%),linear-gradient(145deg,#c95558,#7c3038);box-shadow:0 5px 8px #182d2070}
+.christmas-gift::before{content:"";position:absolute;left:-3px;right:-3px;top:-4px;height:8px;border-radius:2px;background:linear-gradient(90deg,transparent 44%,#eed49a 44% 57%,transparent 57%),#d56968}
+.christmas-gift::after{content:"";position:absolute;left:10px;top:-10px;width:12px;height:8px;border:2px solid #f6d58c;border-radius:60% 20% 60% 20%;transform:rotate(-8deg)}
+.christmas-gift.gift-one{right:55%;transform:rotate(-6deg)}
+.christmas-gift.gift-two{right:15%;width:25px;height:23px;transform:rotate(8deg);background:linear-gradient(90deg,transparent 43%,#9b4540 43% 57%,transparent 57%),linear-gradient(145deg,#ffe3a4,#caa15e)}
+.christmas-gift.gift-two::before{background:#e4c17c}
+.christmas-ornament{position:absolute;top:0;right:35%;width:22px;height:22px;top:27px;border-radius:50%;background:radial-gradient(circle at 30% 28%,#fff5b2,#d5a44f 37%,#9c6c2d);box-shadow:0 4px 10px #07190f5c;opacity:.9}
+.christmas-ornament::before{content:"";position:absolute;width:1px;height:27px;background:#e4c27d;left:50%;bottom:100%}
+.christmas-ornament.ornament-two{right:9%;top:44px;width:17px;height:17px;background:radial-gradient(circle at 30% 25%,#f5b5a9,#c96962 45%,#83363e)}
+.christmas-ornament.ornament-two::before{height:44px}
+.christmas-auth{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.75rem;margin-top:.3rem}
+.christmas-auth strong{font-size:clamp(1.05rem,2vw,1.5rem);color:#ffe0a0;letter-spacing:-.03em}
+.christmas-auth .christmas-snow-toggle{font-size:.75rem;padding:.45rem .65rem}
+#christmas-snow{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden}
+#christmas-snow i{position:absolute;left:var(--x);top:-12px;width:var(--s);height:var(--s);border-radius:50%;background:#fff;box-shadow:0 0 1px #6c9b9a99,0 0 3px #b4e1da88;opacity:var(--o);animation:christmas-fall var(--d) var(--delay) linear infinite;will-change:transform}
+html[data-snow="off"] #christmas-snow{display:none}
+html[data-holiday-paused] #christmas-snow i,html[data-holiday-paused] .christmas-lights i{animation-play-state:paused}
+@keyframes christmas-fall{0%{transform:translate3d(0,-2vh,0)}35%{transform:translate3d(var(--drift),36vh,0)}70%{transform:translate3d(calc(var(--drift) * -.45),72vh,0)}100%{transform:translate3d(var(--drift),105vh,0)}}
+@keyframes holiday-twinkle{0%,100%{opacity:.72}50%{opacity:1}}
+@media(max-width:950px){.christmas-sidebar strong{font-size:.7rem}.christmas-snow-toggle{font-size:.6rem;padding:.27rem .34rem}.christmas-scene{width:40%}}
+@media(max-width:660px){.christmas-banner{min-height:140px;padding:1.15rem;margin-bottom:1rem}.christmas-copy{max-width:72%}.christmas-copy .christmas-kicker{font-size:.62rem;letter-spacing:.1em}.christmas-copy h2{font-size:1.5rem}.christmas-copy p{font-size:.83rem}.christmas-scene{width:39%;min-width:115px;opacity:.85}.christmas-tree{right:-5%;bottom:9px;transform:scale(.74);transform-origin:bottom right}.christmas-tree.tree-back{display:none}.christmas-gift.gift-one{right:56%;bottom:8px;transform:scale(.74) rotate(-6deg)}.christmas-gift.gift-two{display:none}.christmas-ornament{right:24%;top:15px;width:14px;height:14px}.christmas-ornament.ornament-two{display:none}#christmas-snow i:nth-child(n+28){display:none}}
+@media(prefers-reduced-motion:reduce){.christmas-lights i{animation:none}#christmas-snow{display:none!important}}
+}
+@media print{.christmas-banner,.christmas-sidebar,.christmas-auth,#christmas-snow{display:none!important}}
+
+  </style>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -37,5 +110,69 @@
     <main class="boot"><strong>LeadTrack</strong><span>Loading your workspace…</span></main>
   </div>
   <div id="toast" role="status" aria-live="polite"></div>
+  <script id="christmas-effects">
+
+(function(){
+  // Local seasonal styling only; never changes sessions, records or application logic.
+  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',month:'numeric',day:'numeric'}).formatToParts(new Date());
+  const month=Number(parts.find(p=>p.type==='month')?.value),day=Number(parts.find(p=>p.type==='day')?.value);
+  if(!((month===12&&day>=20)||(month===1&&day===1)))return;
+  const root=document.documentElement,app=document.getElementById('app');
+  root.dataset.christmas='true';
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+  let preference='on';try{if(localStorage.getItem('leadtrack-christmas-snow')==='off')preference='off'}catch{}
+  const snow=document.createElement('div');snow.id='christmas-snow';snow.setAttribute('aria-hidden','true');
+  const frag=document.createDocumentFragment();
+  for(let i=0;i<44;i++){
+    const flake=document.createElement('i'),duration=11+Math.random()*14;
+    flake.style.cssText='--x:'+Math.random()*100+'%;--s:'+(1.7+Math.random()*3.8)+'px;--o:'+(0.35+Math.random()*.48)+';--d:'+duration+'s;--delay:'+(-Math.random()*duration)+'s;--drift:'+((Math.random()-.5)*125)+'px';
+    frag.append(flake);
+  }
+  snow.append(frag);document.body.append(snow);
+  function applySnow(){
+    const on=preference==='on'&&!reduce.matches;
+    root.dataset.snow=on?'on':'off';
+    document.querySelectorAll('.christmas-snow-toggle').forEach(button=>{
+      button.setAttribute('aria-pressed',String(on));
+      button.setAttribute('aria-label',on?'Turn snowfall off':'Turn snowfall on');
+      button.title=reduce.matches?'Snowfall disabled by reduced motion preference':(on?'Turn snowfall off':'Turn snowfall on');
+      button.disabled=reduce.matches;
+      button.innerHTML='<span aria-hidden="true">❄</span><span>'+(on?'Snow on':'Snow off')+'</span>';
+    });
+  }
+  const controls=()=>'<button type="button" class="christmas-snow-toggle" aria-label="Toggle snowfall"><span aria-hidden="true">❄</span><span>Snow</span></button>';
+  const decoration='<div class="christmas-scene" aria-hidden="true"><div class="christmas-ornament"></div><div class="christmas-ornament ornament-two"></div><div class="christmas-tree tree-back"><i class="tree-branches"></i></div><div class="christmas-tree"><i class="tree-star"></i><i class="tree-branches"></i></div><div class="christmas-gift gift-one"></div><div class="christmas-gift gift-two"></div></div>';
+  const bulbs=['#f6d281','#e97879','#a7dcae','#f9d890','#f0ab98','#a5ddce'];
+  function decorate(){
+    const sidebar=app.querySelector('.sidebar');
+    if(sidebar&&!sidebar.querySelector('.christmas-sidebar')){
+      const card=document.createElement('div');card.className='christmas-sidebar';
+      const lights=Array.from({length:12},(_,i)=>'<i style="--bulb:'+bulbs[i%bulbs.length]+';--dip:'+(Math.sin(i*Math.PI/11)*5).toFixed(1)+'px;--delay:'+(-i*.23)+'s"></i>').join('');
+      card.innerHTML='<div class="christmas-lights" aria-hidden="true">'+lights+'</div><div class="christmas-sidebar-row"><strong>Merry Christmas!</strong>'+controls()+'</div>';
+      sidebar.querySelector('.brand')?.after(card);
+    }
+    const route=(location.hash.slice(1).split('?')[0]||location.pathname);
+    const content=app.querySelector('main.content');
+    if(content&&(/\/(overview|today)\/?$/.test(route))&&!content.querySelector('.christmas-banner')){
+      const banner=document.createElement('section');banner.className='christmas-banner';banner.setAttribute('aria-label','Christmas greeting');
+      banner.innerHTML='<div class="christmas-copy"><div class="christmas-kicker">Holiday edition</div><h2>Merry Christmas, team!</h2><p>Wishing the Vcretix family a joyful holiday season.</p></div>'+decoration;
+      content.prepend(banner);
+    }
+    const branding=app.querySelector('.auth-brand');
+    if(branding&&!branding.querySelector('.christmas-auth')){
+      const greeting=document.createElement('div');greeting.className='christmas-auth';
+      greeting.innerHTML='<strong>✦ Merry Christmas ✦</strong>'+controls();
+      branding.append(greeting);
+    }
+    applySnow();
+  }
+  app.addEventListener('click',e=>{const button=e.target.closest('.christmas-snow-toggle');if(!button||reduce.matches)return;preference=preference==='on'?'off':'on';try{localStorage.setItem('leadtrack-christmas-snow',preference)}catch{}applySnow();});
+  reduce.addEventListener?.('change',applySnow);
+  document.addEventListener('visibilitychange',()=>root.toggleAttribute('data-holiday-paused',document.hidden));
+  new MutationObserver(decorate).observe(app,{childList:true});
+  decorate();
+})();
+
+  </script>
 </body>
 </html>
