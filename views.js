@@ -467,13 +467,15 @@ async function profileView(){
 }
 async function accountView(){
   const requests=await api('my-requests');
-  return heading('Account settings')+stack(details('My change requests',table(['Requested fields','Status'],requests.map(x=>[esc(Object.keys(JSON.parse(x.changes)).join(', ')),pill(x.status)]))),
-    details('Edit contact & photo',form(fields(field('phone','Mobile number',{type:'tel',value:user.profile.phone}),
-      field('photo','Profile photo',{type:'file',accept:'image/png,image/jpeg,image/webp'})),async values=>{
+  const initials=user.name.trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('');
+  const portrait=`<div class="account-identity"><div class="portrait account-portrait" aria-label="Current profile photo">${esc(initials)}${user.profile.photo?`<img data-portrait="${Number(user.profile.photo)}" alt="Your current profile photo" hidden>`:''}</div><div><h2>${esc(user.name)}</h2><p>${esc(user.profile.position||'Business Development Intern')}</p><small>${esc(user.email)}</small></div></div>`;
+  return heading('Account settings')+stack(panel('Edit profile',portrait+form(fields(field('phone','Mobile number',{type:'tel',value:user.profile.phone}),
+      field('photo','Change profile photo',{type:'file',accept:'image/png,image/jpeg,image/webp'}))+'<p class="muted">Choose a picture, crop it, then save your changes. Your current photo stays until you save a replacement.</p>',async values=>{
         await api('profile',{phone:values.phone,photo:await fileData(values.photo)});
         notify('Profile saved.');
         await refreshSession();
-      })),
+      },'Save profile')),
+    details('My change requests',table(['Requested fields','Status'],requests.map(x=>[esc(Object.keys(JSON.parse(x.changes)).join(', ')),pill(x.status)]))),
     details('Request a profile change',form(fields(...Object.entries(profileFields).filter(([key])=>key!=='phone').map(([key,name])=>field(key,name,{value:user[key]??user.profile[key]}))),
       post('profile',values=>({request:values}),'Profile change submitted.'),'Request review')),
     details('Change password',form(fields(field('currentPassword','Current password',{type:'password',required:true,autocomplete:'current-password'}),
