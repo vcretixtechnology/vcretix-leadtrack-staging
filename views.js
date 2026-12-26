@@ -77,7 +77,7 @@ async function todayView(){
   const carryPanel='<div class="carry-section">'+panel('Carried-forward lead target',
     carry?'<p class="muted">Your earlier missed targets are tracked separately. Extra qualifications after today’s regular target reduce this balance.</p>'+
     '<div class="carry-grid"><div class="carry-stat"><span>Missed leads from earlier days</span>'+minus(carry.carried)+'</div><div class="carry-stat"><span>Combined requirement today</span><strong>'+esc(carry.required)+'</strong><small>'+esc(carry.target??0)+' regular + '+esc(carry.carried)+' carried</small></div><div class="carry-stat"><span>Old balance remaining</span>'+minus(carry.carryRemaining)+'<small>'+esc(carry.recovered)+' recovered today</small></div><div class="carry-stat"><span>Remaining combined leads</span><strong>'+esc(carry.remaining)+'</strong><small>'+esc(carry.qualified)+' qualified today</small></div></div>'+
-    '<p class="muted">'+(carry.target===null?'No regular target today. Catch-up is optional. ':'')+'Today’s unfinished combined requirement carries forward when the day closes. Your regular target and points stay unchanged.</p>':
+    '<p class="muted">'+(carry.target===null?'No new shortfall today. Catch-up is optional.':'Weekends and company holidays add no shortfall. Unfinished weekday targets carry forward at day end.')+'</p>':
     empty('Carry-forward balance is temporarily unavailable. Reload to retry.'))+'</div>';
   const tasks=model.items.filter(x=>x.queue==='Overdue'||x.queue==='Due Today');
   const nextTask=tasks[0];
@@ -95,7 +95,6 @@ async function todayView(){
       pill('Overdue · '+tasks.filter(x=>x.queue==='Overdue').length,true)+
       link('Track follow-ups','/queue','small')+'</div>') : '',
     carryPanel,
-    newYearBanner(),
     '<div class="intern-priorities">'+panel('Next follow-ups',nextTask?'<div class="next-task"><div><span class="muted">Next to contact</span>'+leadLink(nextTask)+'<small>'+esc(nextTask.action)+' · '+esc(date(nextTask.due_day))+' '+esc(nextTask.due_time)+'</small></div>'+nextLinks+'</div><ul class="task-list">'+list+'</ul>'+link('All follow-ups','/queue'):empty('You’re caught up. Open a lead to record outreach.')+link('My leads','/leads'))+rankingPanel+'</div>',
     details('How do I earn credit?', '<p>To qualify a lead, add a business name and a valid contact, clear any duplicate review and log a call where you spoke, a client reply or an in-person conversation. Other details can be added later. Each lead qualifies once.</p><p>Demos, meetings and wins earn points after approval. Check History on the lead for its review status. Credit appears on the activity date.</p>'),
     reminders?details('Reminders ('+model.alerts.length+')',reminders):'');
@@ -459,35 +458,13 @@ function leaderboardTable(rows, compact=false){
     esc(row.rank),esc(row.name),esc(row.points),...(compact?[]:[esc(row.stars?'★'.repeat(row.stars)+' ('+row.stars+')':'-'),esc(row.badges.join(', ')||'-')])
   ]),'No rankings for this period.');
 }
-const newYear = Date.parse('2027-01-01T00:00:00+05:30');
-function clockDigits(ms){
-  const s=Math.ceil(ms/1000);
-  return [Math.floor(s/86400),Math.floor(s/3600)%24,Math.floor(s/60)%60,s%60].map(n=>String(n).padStart(2,'0'));
-}
-function newYearBanner(){
-  const left=newYear-Date.now();
-  if(left<=0)return '';
-  const digits=clockDigits(left);
-  return '<section id="ny27"><div><strong>Countdown to 2027</strong><p>The top two interns on the leaderboard will each receive a New Year gift from Vcretix Technology.</p></div>'+
-    '<div role="timer" aria-label="Time until 1 January 2027, midnight IST">'+['Days','Hours','Min','Sec'].map((label,i)=>'<span><b>'+digits[i]+'</b>'+label+'</span>').join('')+'</div></section>';
-}
-if(Date.now()<newYear){
-  const tick=setInterval(()=>{
-    const banner=document.getElementById('ny27');
-    const left=newYear-Date.now();
-    if(left<=0){clearInterval(tick);banner?.remove();return;}
-    if(!banner)return;
-    const digits=clockDigits(left);
-    banner.querySelectorAll('b').forEach((el,i)=>{if(el.textContent!==digits[i])el.textContent=digits[i];});
-  },1000);
-}
 async function leaderboardView(){
   const choices=[['daily','Daily'],['weekly','Weekly'],['monthly','Monthly'],['all','All time']];
   const period=params().period||'weekly';
   const rows=await api('leaderboard?period='+encodeURIComponent(period));
   return heading('Leaderboard','Rankings use period net points. Stars use the current week.')+stack(
     `<div class="tabs">${choices.map(([key,name])=>link(name,'/leaderboard?period='+key,key===period?'primary':'')).join('')}</div>`,
-    newYearBanner(),leaderboardTable(rows));
+    leaderboardTable(rows));
 }
 async function profileView(){
   const [day,historyBlock]=await Promise.all([
@@ -603,7 +580,7 @@ async function notifications(){
   const tomorrow=new Date(Date.parse(board.day+'T00:00:00Z')+86400000).toISOString().slice(0,10);
   const hour=Number(new Intl.DateTimeFormat('en-GB',{hour:'2-digit',hourCycle:'h23',timeZone:'Asia/Kolkata'}).format(new Date()));
   const mine=admin?null:board.people.find(person=>String(person.id)===String(user.id));
-  return heading('Notifications')+stack(panel("Today's target",table(['Intern','Leads added','Qualified','Target','Points'],board.people.map(x=>[esc(x.name),esc(x.generated??'—'),esc(x.qualified),esc(x.target??(x.exact_day?x.configured_target:'Holiday or unassigned')),esc(x.points)]))+(mine?.target!=null?'<p>'+esc(mine.qualified>=mine.target?'Target met':(mine.target-mine.qualified)+' more qualified leads to reach your target')+'</p>':'')),
+  return heading('Notifications')+stack(panel("Today's target",table(['Intern','Leads added','Qualified','Target','Points'],board.people.map(x=>[esc(x.name),esc(x.generated??'—'),esc(x.qualified),esc(x.target??(board.holiday?'Holiday':x.exact_day?x.configured_target:'Unassigned')),esc(x.points)]))+(mine?.target!=null?'<p>'+esc(mine.qualified>=mine.target?'Target met':(mine.target-mine.qualified)+' more qualified leads to reach your target')+'</p>':'')),
     panel('Due now',queueTable(queue.filter(x=>['Overdue','Due Today'].includes(x.queue)))),
     hour>=17?panel('Tomorrow’s follow-ups',queueTable(queue.filter(x=>x.queue==='Upcoming'&&x.due_day===tomorrow))):'',
     inbox.assignments.length?panel('Assigned to you',table(['Lead','Assigned'],inbox.assignments.map(x=>[leadLink(x),date(x.created_at)]))):'',
