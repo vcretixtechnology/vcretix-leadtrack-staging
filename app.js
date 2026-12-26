@@ -58,6 +58,20 @@ export function notify(text){
   toast.textContent=text;
   timer=setTimeout(()=>{toast.textContent='';},4500);
 }
+// One company make-up day. The API supplies dates in IST.
+function workingDayView(route, model) {
+  if (!['today', 'target-board'].includes(route) || model?.day !== '2026-12-26') return model;
+  const work = {...model, holiday:false, weekend:false, makeupDay:true};
+  if (route === 'today') {
+    work.target = model.target ?? model.scheduledGoal ?? model.weekdayTarget ?? 30;
+  } else {
+    work.people = model.people.map(row => ({
+      ...row, target: row.target ?? (row.exact_day ? row.configured_target : row.weekday_target ?? 30)
+    }));
+  }
+  return work;
+}
+
 export async function api(route,data){
   const options=data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)};
   options.headers = { ...options.headers, ...authHeaders() };
@@ -86,7 +100,7 @@ export async function api(route,data){
     }
     if(kind)window.dispatchEvent(new CustomEvent('leadtrack:christmas-celebrate',{detail:{kind}}));
   }
-  return body;
+  return workingDayView(route,body);
 }
 export async function downloadApi(route) {
   const response = await fetch((hostedApi || base)+'/api/'+route,{headers:authHeaders()});

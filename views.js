@@ -88,8 +88,12 @@ async function todayView(){
   const reminders=model.alerts.map(row=>`<div class="actions">${pill(row.kind)}${leadLink(row)}<button type="button" class="button small" data-alert="${Number(row.id)}">Dismiss</button></div>`).join('');
   const rankingPanel=panel('Weekly leaderboard','<div class="compact-ranking">'+leaderboardTable(ranking?.slice(0,5),true)+'</div>'+
     '<div class="actions">'+link('Full leaderboard','/leaderboard?period=weekly')+'</div>');
-  return heading('Today',date(model.day)+' (IST)',link('My leads','/leads')+link('Add lead','/add','primary'))+stack(
+  return heading('Today',date(model.day)+' (IST)'+(model.makeupDay?' · Working day':''),link('My leads','/leads')+link('Add lead','/add','primary'))+stack(
     '<div class="daily-progress">'+targetCard+pointCard+'</div>',
+    model.makeupDay ? panel('Follow-ups due', '<div class="actions">'+
+      pill('Due today · '+tasks.filter(x=>x.queue==='Due Today').length)+
+      pill('Overdue · '+tasks.filter(x=>x.queue==='Overdue').length,true)+
+      link('Track follow-ups','/queue','small')+'</div>') : '',
     carryPanel,
     newYearBanner(),
     '<div class="intern-priorities">'+panel('Next follow-ups',nextTask?'<div class="next-task"><div><span class="muted">Next to contact</span>'+leadLink(nextTask)+'<small>'+esc(nextTask.action)+' · '+esc(date(nextTask.due_day))+' '+esc(nextTask.due_time)+'</small></div>'+nextLinks+'</div><ul class="task-list">'+list+'</ul>'+link('All follow-ups','/queue'):empty('You’re caught up. Open a lead to record outreach.')+link('My leads','/leads'))+rankingPanel+'</div>',
