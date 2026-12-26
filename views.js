@@ -91,6 +91,7 @@ async function todayView(){
   return heading('Today',date(model.day)+' (IST)',link('My leads','/leads')+link('Add lead','/add','primary'))+stack(
     '<div class="daily-progress">'+targetCard+pointCard+'</div>',
     carryPanel,
+    newYearBanner(),
     '<div class="intern-priorities">'+panel('Next follow-ups',nextTask?'<div class="next-task"><div><span class="muted">Next to contact</span>'+leadLink(nextTask)+'<small>'+esc(nextTask.action)+' · '+esc(date(nextTask.due_day))+' '+esc(nextTask.due_time)+'</small></div>'+nextLinks+'</div><ul class="task-list">'+list+'</ul>'+link('All follow-ups','/queue'):empty('You’re caught up. Open a lead to record outreach.')+link('My leads','/leads'))+rankingPanel+'</div>',
     details('How do I earn credit?', '<p>To qualify a lead, add a business name and a valid contact, clear any duplicate review and log a call where you spoke, a client reply or an in-person conversation. Other details can be added later. Each lead qualifies once.</p><p>Demos, meetings and wins earn points after approval. Check History on the lead for its review status. Credit appears on the activity date.</p>'),
     reminders?details('Reminders ('+model.alerts.length+')',reminders):'');
@@ -454,18 +455,27 @@ function leaderboardTable(rows, compact=false){
     esc(row.rank),esc(row.name),esc(row.points),...(compact?[]:[esc(row.stars?'★'.repeat(row.stars)+' ('+row.stars+')':'-'),esc(row.badges.join(', ')||'-')])
   ]),'No rankings for this period.');
 }
-function christmasRankings(rows){
-  if(!document.documentElement.hasAttribute('data-christmas')||!Array.isArray(rows))return '';
-  const active=rows.filter(r=>Number(r.points)>0);
-  const awards=row=>[
-    Number(row.points)>0?'❄ Snowflake Starter':null,
-    Number(row.points)>=25?'✦ Holiday Hustler':null,
-    Number(row.stars)>0?'★ Golden Star':null,
-    Number(row.rank)===1&&Number(row.points)>0?'♛ Christmas Champion':null
-  ].filter(Boolean);
-  return '<section class="holiday-ranking panel"><h2>Christmas leaderboard</h2><p class="muted">Seasonal badges reflect the selected period’s real points and weekly stars. No bonus points are awarded.</p>'+
-    (active.length?'<div class="holiday-podium">'+active.slice(0,3).map(r=>'<article><div class="holiday-medal medal-'+Math.min(3,Number(r.rank))+'">#'+esc(r.rank)+'</div><h3>'+esc(r.name)+'</h3><strong>'+esc(r.points)+' pts</strong><div class="holiday-badges">'+awards(r).map(x=>'<span>'+esc(x)+'</span>').join('')+'</div></article>').join('')+'</div>':empty('Earn points to appear in the festive rankings.'))+
-    '<div class="holiday-badge-list">'+active.slice(3).map(r=>'<div><strong>'+esc(r.name)+'</strong><div class="holiday-badges">'+awards(r).map(x=>'<span>'+esc(x)+'</span>').join('')+'</div></div>').join('')+'</div><small>Starter: positive points · Hustler: 25+ points · Golden Star: at least one weekly star · Champion: #1 with positive points.</small></section>';
+const newYear = Date.parse('2027-01-01T00:00:00+05:30');
+function clockDigits(ms){
+  const s=Math.ceil(ms/1000);
+  return [Math.floor(s/86400),Math.floor(s/3600)%24,Math.floor(s/60)%60,s%60].map(n=>String(n).padStart(2,'0'));
+}
+function newYearBanner(){
+  const left=newYear-Date.now();
+  if(left<=0)return '';
+  const digits=clockDigits(left);
+  return '<section id="ny27"><div><strong>Countdown to 2027</strong><p>The top two interns on the leaderboard will each receive a New Year gift from Vcretix Technology.</p></div>'+
+    '<div role="timer" aria-label="Time until 1 January 2027, midnight IST">'+['Days','Hours','Min','Sec'].map((label,i)=>'<span><b>'+digits[i]+'</b>'+label+'</span>').join('')+'</div></section>';
+}
+if(Date.now()<newYear){
+  const tick=setInterval(()=>{
+    const banner=document.getElementById('ny27');
+    const left=newYear-Date.now();
+    if(left<=0){clearInterval(tick);banner?.remove();return;}
+    if(!banner)return;
+    const digits=clockDigits(left);
+    banner.querySelectorAll('b').forEach((el,i)=>{if(el.textContent!==digits[i])el.textContent=digits[i];});
+  },1000);
 }
 async function leaderboardView(){
   const choices=[['daily','Daily'],['weekly','Weekly'],['monthly','Monthly'],['all','All time']];
@@ -473,7 +483,7 @@ async function leaderboardView(){
   const rows=await api('leaderboard?period='+encodeURIComponent(period));
   return heading('Leaderboard','Rankings use period net points. Stars use the current week.')+stack(
     `<div class="tabs">${choices.map(([key,name])=>link(name,'/leaderboard?period='+key,key===period?'primary':'')).join('')}</div>`,
-    christmasRankings(rows),leaderboardTable(rows));
+    newYearBanner(),leaderboardTable(rows));
 }
 async function profileView(){
   const [day,historyBlock]=await Promise.all([
