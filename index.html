@@ -93,6 +93,31 @@ html.ny .button.primary{background:linear-gradient(120deg,#23385c,#14223c)!impor
 html.ny-still .ny-wire i,html.ny-still .ny-lamp{animation:none!important}
 }
 @media print{#ny-sky,#ny27,.ny-wire{display:none!important}}</style>
+<style id="sidebar-brand">
+@media screen{
+  .layout .sidebar .brand{flex:0 0 auto;display:flex;align-items:center;justify-content:center;flex-wrap:nowrap;gap:0;padding:0;margin:0 0 1.2rem}
+  .layout .sidebar .brand img.brand-wordmark{display:block;width:46%;max-width:106px;min-width:0;height:auto;object-fit:contain;background:transparent!important;border-radius:0;box-shadow:none;mix-blend-mode:screen}
+  .layout .sidebar .brand>span{border-left:1px solid #ffffff42;padding-left:10px;margin-left:4px;font-size:clamp(16px,1.55vw,21px);font-weight:700;letter-spacing:-.045em;line-height:1.5}
+  html.ny .layout .sidebar{padding-top:0;scrollbar-color:#a68b58 #0e1729}
+  html.ny .layout .sidebar>.ny-wire{flex:0 0 35px;margin:0 -.9rem 3px;overflow:hidden}
+  html.ny .layout .sidebar .brand{margin-bottom:0}
+  html.ny .sidebar .brand>span{border-color:#f1cb7e70;color:#ffedc4}
+  .ny-crest{height:50px;flex:none;position:relative;display:flex;align-items:center;justify-content:center;gap:7px;overflow:hidden;pointer-events:none;background:radial-gradient(ellipse at center,#efbc5812,transparent 69%)}
+  .ny-crest strong{font:normal 23px/1 Georgia,serif;letter-spacing:.09em;color:#ffdf98;text-shadow:0 0 14px #ffca6070}
+  .ny-crest .ny-star{color:#ffdf9b;font-size:10px}
+  .ny-crest .ny-spray{position:relative;width:45px;height:45px;flex:none}
+  .ny-spray i{position:absolute;top:50%;left:50%;height:1px;width:var(--ray);background:linear-gradient(90deg,transparent 16%,#ffde9fba 56%,transparent 88%,#fff1c0 95%);transform-origin:0 50%;transform:rotate(var(--angle));animation:ny-twinkle 2.7s ease-in-out var(--delay) infinite alternate}
+  @keyframes ny-twinkle{from{opacity:.38}to{opacity:1;filter:drop-shadow(0 0 2px #ffbf4c)}}
+  html.ny-still .ny-spray i{animation:none}
+  html.ny .layout .sidebar .nav-group>summary,html.ny .layout .sidebar .nav-section h2{display:flex;align-items:center;gap:7px;letter-spacing:.14em}
+  html.ny .sidebar .nav-group>summary:after,html.ny .sidebar .nav-section h2:after{content:"";height:1px;flex:1;margin-left:4px;background:linear-gradient(90deg,#e0c18759,transparent)}
+  html.ny .sidebar nav a[aria-current=page]{box-shadow:inset 0 1px 0 #fff7dd,0 3px 14px #e6b9661c}
+  html.ny .sidebar nav a[aria-current=page]:after{content:"✦";color:#785015;margin-left:auto;font-size:12px}
+  @media(min-width:661px) and (max-width:1024px){.layout .sidebar .brand>span{font-size:16px;padding-left:7px;margin-left:2px}.ny-crest{gap:3px}.ny-crest .ny-spray{width:38px}}
+  @media(prefers-reduced-motion:reduce){.ny-spray i{animation:none}}
+}
+@media print{.ny-crest{display:none}}
+</style>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -155,7 +180,11 @@ function sync(){
 function mount(){
   if(expired)return;
   const main=app.querySelector('.layout #main'),side=app.querySelector('.sidebar .brand');
-  if(side&&!side.parentElement.querySelector('.ny-wire'))side.insertAdjacentHTML('afterend',wire(12));
+  if(side&&!side.parentElement.querySelector('.ny-wire')){
+    side.insertAdjacentHTML('beforebegin',wire(13));
+    const spray=()=>'<div class="ny-spray">'+Array.from({length:22},(_,i)=>'<i style="--angle:'+(360*i/22)+'deg;--ray:'+(i%2?rnd(11,15):rnd(17,22))+'px;--delay:-'+rnd(0,3)+'s"></i>').join('')+'</div>';
+    side.insertAdjacentHTML('afterend','<div class="ny-crest" aria-hidden="true">'+spray()+'<span class="ny-star">✦</span><strong>2027</strong><span class="ny-star">✦</span>'+spray()+'</div>');
+  }
   if(main&&/^#\/(today|overview|leaderboard)(?:[?\/]|$)/.test(location.hash)&&!main.querySelector('#ny27'))main.prepend(banner());
   sync();tick();
 }
@@ -163,7 +192,7 @@ function tick(){
   const now=Date.now();
   if(now>=end){
     expired=true;sync();clearInterval(interval);observer.disconnect();canvas.remove();
-    root.classList.remove('ny','ny-still');document.querySelectorAll('#ny27,.sidebar .ny-wire').forEach(e=>e.remove());
+    root.classList.remove('ny','ny-still');document.querySelectorAll('#ny27,.sidebar .ny-wire,.sidebar .ny-crest').forEach(e=>e.remove());
     removeEventListener('resize',resize);document.removeEventListener('visibilitychange',wake);reduced.removeEventListener('change',motion);return;
   }
   if(!after&&now>=midnight){
